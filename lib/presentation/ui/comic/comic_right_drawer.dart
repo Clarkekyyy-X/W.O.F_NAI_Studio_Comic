@@ -19,6 +19,7 @@ import '../kit/ui_slider.dart';
 import '../kit/ui_text.dart';
 import 'comic_canvas_view.dart';
 import 'comic_color_picker.dart';
+import 'comic_horizontal_scroller.dart';
 import 'comic_page_painter.dart';
 import 'comic_template_manager_dialog.dart';
 import 'comic_ui_contract.dart';
@@ -812,8 +813,8 @@ class _ComicRightDrawerState extends State<ComicRightDrawer> {
         // 横滚全部分类胶囊（全部 / 收藏 / 10 大内置 + 自定义分类组 + 自定义模板）
         SizedBox(
           height: 36,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
+          child: ComicHorizontalScroller.list(
+            key: const Key('comic-template-cat-scroller'),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             children: [
               _MiniCategoryChip(
@@ -1228,8 +1229,8 @@ class _ComicRightDrawerState extends State<ComicRightDrawer> {
         // 分区横滚胶囊
         SizedBox(
           height: 36,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
+          child: ComicHorizontalScroller.list(
+            key: const Key('comic-sticker-section-scroller'),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             children: [
               _MiniCategoryChip(
@@ -1322,8 +1323,8 @@ class _ComicRightDrawerState extends State<ComicRightDrawer> {
         if (categories.length > 1)
           SizedBox(
             height: 28,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+            child: ComicHorizontalScroller.list(
+              key: const Key('comic-sticker-cat-scroller'),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               children: [
                 _MiniCategoryChip(

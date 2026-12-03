@@ -4,6 +4,7 @@ library;
 export 'comic_canvas_view.dart';
 export 'comic_color_picker.dart';
 export 'comic_font_picker.dart';
+export 'comic_horizontal_scroller.dart';
 export 'comic_page_painter.dart';
 export 'comic_panel_chrome.dart';
 export 'comic_right_drawer.dart';

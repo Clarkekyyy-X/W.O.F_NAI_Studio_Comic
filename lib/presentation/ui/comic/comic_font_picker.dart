@@ -9,6 +9,7 @@ import '../kit/ui_controls.dart';
 import '../kit/ui_glyph.dart';
 import '../kit/ui_lib_controls.dart';
 import '../kit/ui_text.dart';
+import 'comic_horizontal_scroller.dart';
 
 /// 打开 WOF 磨砂玻璃分组搜索字体选择弹窗（覆盖 WOF 原生 / 仿 Claude / 日漫对白 /
 /// R18 本子拟声 / 中韩现代 / 系统字体 / 自定义导入 `.ttf/.otf`）。
@@ -200,8 +201,9 @@ class _ComicFontPickerDialogState extends State<_ComicFontPickerDialog> {
               // 分组胶囊横滚条
               SizedBox(
                 height: 32,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
+                child: ComicHorizontalScroller.list(
+                  key: const Key('comic-font-group-scroller'),
+                  fadeColor: c.raised,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   children: [
                     _GroupPill(
@@ -362,11 +364,16 @@ class ComicTextPresetStrip extends StatelessWidget {
     final c = context.ui;
     return SizedBox(
       height: 54,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: presets.length + (onSaveAsCustomPreset != null ? 1 : 0),
-        separatorBuilder: (_, _) => const SizedBox(width: 5),
-        itemBuilder: (ctx, idx) {
+      child: ComicHorizontalScroller(
+        key: const Key('comic-text-preset-scroller'),
+        fadeColor: c.raised,
+        builder: (ctx, ctrl) => ListView.separated(
+          controller: ctrl,
+          primary: false,
+          scrollDirection: Axis.horizontal,
+          itemCount: presets.length + (onSaveAsCustomPreset != null ? 1 : 0),
+          separatorBuilder: (_, _) => const SizedBox(width: 5),
+          itemBuilder: (ctx, idx) {
           if (idx == presets.length) {
             return Tooltip(
               message: '将当前文字排版参数存为自定义样式模板',
@@ -482,7 +489,8 @@ class ComicTextPresetStrip extends StatelessWidget {
               ),
             ),
           );
-        },
+          },
+        ),
       ),
     );
   }

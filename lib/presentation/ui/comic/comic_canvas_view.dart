@@ -30,6 +30,7 @@ import '../kit/ui_text.dart';
 import '../kit/ui_tip.dart';
 import 'comic_color_picker.dart';
 import 'comic_font_picker.dart';
+import 'comic_horizontal_scroller.dart';
 import 'comic_page_painter.dart';
 import 'comic_ui_contract.dart';
 
@@ -3338,8 +3339,8 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     final cb = widget.callbacks;
     final hasCustomPositions = layout.customSlots.isNotEmpty;
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return ComicHorizontalScroller.child(
+      fadeColor: Colors.transparent,
       child: GenFloat(
         children: [
           Padding(
@@ -3593,8 +3594,8 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
       ComicLayoutType.spreadLandscape => '双行跨页',
     };
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return ComicHorizontalScroller.child(
+      fadeColor: Colors.transparent,
       child: GenFloat(
         children: [
           // 返回全部页面（平滑缩回多页总览）
