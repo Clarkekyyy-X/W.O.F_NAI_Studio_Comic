@@ -12,6 +12,7 @@ enum AppBranch {
   promptBlockLibrary,
   styleExplore,
   tagWiki,
+  comicWorkspace,
 }
 
 /// Global navigation shortcuts and their destination branches.
@@ -26,6 +27,7 @@ const Map<String, AppBranch> globalNavigationShortcutBranches = {
   ShortcutIds.navigateToStyleExplore: AppBranch.styleExplore,
   ShortcutIds.navigateToPreciseRefLibrary: AppBranch.preciseRefLibrary,
   ShortcutIds.navigateToTagWiki: AppBranch.tagWiki,
+  ShortcutIds.navigateToComicWorkspace: AppBranch.comicWorkspace,
 };
 
 /// Mobile navigation only exposes generation, local gallery, and settings.

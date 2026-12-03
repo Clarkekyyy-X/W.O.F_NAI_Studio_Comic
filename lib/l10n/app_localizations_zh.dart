@@ -2469,6 +2469,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcut_action_navigate_to_settings => '设置页面';
 
   @override
+  String get shortcut_action_navigate_to_comic_workspace => '漫画工作台';
+
+  @override
   String get shortcut_action_generate_image => '生成图像';
 
   @override
@@ -7725,6 +7728,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get navShell_page_styleExplore => '画风探索';
+
+  @override
+  String get navShell_page_comicWorkspace => '漫画工作台';
 
   @override
   String get navShell_page_localGallery => '本地画廊';
@@ -14994,6 +15000,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get set_stAgent => 'Agent';
+
+  @override
+  String get set_stComicWorkspace => '漫画工作台';
+
+  @override
+  String get set_stComicProjects => '漫画工程';
+
+  @override
+  String get set_stComicStickers => '漫画贴纸';
+
+  @override
+  String get set_stComicTemplates => '漫画模板';
+
+  @override
+  String get set_stComicFonts => '漫画自定义字体';
 
   @override
   String get set_stSave => '保存';
@@ -22506,6 +22527,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get shortcut_action_navigate_to_settings => '設定頁面';
 
   @override
+  String get shortcut_action_navigate_to_comic_workspace => '漫畫工作臺';
+
+  @override
   String get shortcut_action_generate_image => '生成影像';
 
   @override
@@ -27762,6 +27786,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get navShell_page_styleExplore => '畫風探索';
+
+  @override
+  String get navShell_page_comicWorkspace => '漫畫工作臺';
 
   @override
   String get navShell_page_localGallery => '本地畫廊';
@@ -35031,6 +35058,21 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get set_stAgent => 'Agent';
+
+  @override
+  String get set_stComicWorkspace => '漫畫工作臺';
+
+  @override
+  String get set_stComicProjects => '漫畫工程';
+
+  @override
+  String get set_stComicStickers => '漫畫貼紙';
+
+  @override
+  String get set_stComicTemplates => '漫畫範本';
+
+  @override
+  String get set_stComicFonts => '漫畫自訂字型';
 
   @override
   String get set_stSave => '儲存';

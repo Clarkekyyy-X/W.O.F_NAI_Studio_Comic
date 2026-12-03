@@ -487,7 +487,7 @@ void main() {
           find.byType(RetainedBranchViewport, skipOffstage: false),
         )
         .toList();
-    expect(retained, hasLength(7));
+    expect(retained, hasLength(8));
     expect(retained.every((branch) => !branch.active), isTrue);
     final before = Map<int, int>.of(layouts);
     for (var i = 0; i < 8; i++) {
@@ -515,7 +515,7 @@ void main() {
       expect(data.account.anlas, 300);
       expect(data.account.plan, 'Opus');
       expect(data.update?.status, NavUpdateStatus.available);
-      expect(data.shortcuts.length, 10);
+      expect(data.shortcuts.length, 11);
       final actions = view(tester).actions;
       actions.onPinnedChanged(true);
       actions.onHiddenChanged({NavPage.localGallery});

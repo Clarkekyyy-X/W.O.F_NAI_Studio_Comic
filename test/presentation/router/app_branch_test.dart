@@ -15,6 +15,7 @@ void main() {
       ShortcutIds.navigateToStyleExplore: AppBranch.styleExplore,
       ShortcutIds.navigateToPreciseRefLibrary: AppBranch.preciseRefLibrary,
       ShortcutIds.navigateToTagWiki: AppBranch.tagWiki,
+      ShortcutIds.navigateToComicWorkspace: AppBranch.comicWorkspace,
     });
   });
 

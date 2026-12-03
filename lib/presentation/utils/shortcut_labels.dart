@@ -23,6 +23,8 @@ String settingsShortcutLabel(AppLocalizations l10n, String key) {
       return l10n.nav_preciseRefLibrary;
     case 'shortcut_action_navigate_to_tag_wiki':
       return l10n.nav_tagWiki;
+    case 'shortcut_action_navigate_to_comic_workspace':
+      return l10n.shortcut_action_navigate_to_comic_workspace;
     case 'shortcut_action_vibe_import':
       return l10n.common_import;
     case 'shortcut_action_vibe_export':

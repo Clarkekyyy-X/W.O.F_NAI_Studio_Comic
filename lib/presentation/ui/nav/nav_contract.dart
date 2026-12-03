@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 enum NavPage {
   generation,
   styleExplore,
+  comicWorkspace,
   localGallery,
   onlineGallery,
   promptBlocks,
@@ -21,7 +22,7 @@ enum NavPage {
 
 /// 四组，从上到下：创作 / 图库 / 素材 / 工具。组间画短线；整组都隐藏时短线也不画。
 const navGroups = <List<NavPage>>[
-  [NavPage.generation, NavPage.styleExplore],
+  [NavPage.generation, NavPage.styleExplore, NavPage.comicWorkspace],
   [NavPage.localGallery, NavPage.onlineGallery],
   [NavPage.promptBlocks, NavPage.vibeLibrary, NavPage.preciseRef],
   [NavPage.tagWiki, NavPage.statistics],

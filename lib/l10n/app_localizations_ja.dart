@@ -2515,6 +2515,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shortcut_action_navigate_to_settings => '設定';
 
   @override
+  String get shortcut_action_navigate_to_comic_workspace => 'コミック作業場';
+
+  @override
   String get shortcut_action_generate_image => '画像の生成';
 
   @override
@@ -7880,6 +7883,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get navShell_page_styleExplore => '画風探索';
+
+  @override
+  String get navShell_page_comicWorkspace => 'コミック作業場';
 
   @override
   String get navShell_page_localGallery => 'ローカルギャラリー';
@@ -15177,6 +15183,21 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get set_stAgent => 'Agent';
+
+  @override
+  String get set_stComicWorkspace => 'コミック作業場';
+
+  @override
+  String get set_stComicProjects => 'コミックプロジェクト';
+
+  @override
+  String get set_stComicStickers => 'コミックスタンプ';
+
+  @override
+  String get set_stComicTemplates => 'コミックテンプレート';
+
+  @override
+  String get set_stComicFonts => 'コミックカスタムフォント';
 
   @override
   String get set_stSave => '保存';

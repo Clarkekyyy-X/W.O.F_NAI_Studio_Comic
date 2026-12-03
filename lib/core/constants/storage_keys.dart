@@ -433,4 +433,24 @@ class StorageKeys {
 
   // 旧版资产保护 key，保留读取兼容。
   static const String assetProtectionMode = 'asset_protection_mode';
+
+  // 漫画工作台偏好设置
+  static const String comicWorkspaceLastProjectId =
+      'comic_workspace_last_project_id';
+  static const String comicWorkspaceLeftPanelWidth =
+      'comic_workspace_left_panel_width';
+  static const String comicWorkspaceRightPanelWidth =
+      'comic_workspace_right_panel_width';
+  static const String comicWorkspaceRightPanelVisible =
+      'comic_workspace_right_panel_visible';
+  static const String comicWorkspaceStickerShowMature =
+      'comic_workspace_sticker_show_mature';
+  static const String comicWorkspaceStickerLastZone =
+      'comic_workspace_sticker_last_zone';
+  static const String comicWorkspaceTemplateMirrorRtl =
+      'comic_workspace_template_mirror_rtl';
+  static const String comicWorkspaceGuideCollapsed =
+      'comic_workspace_guide_collapsed';
+  static const String comicWorkspaceRecentColors =
+      'comic_workspace_recent_colors';
 }

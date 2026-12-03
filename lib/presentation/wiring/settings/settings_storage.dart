@@ -63,6 +63,10 @@ class SettingsStorageActions {
       SettingsFolder.images,
       SettingsFolder.vibes,
       SettingsFolder.preciseRefs,
+      SettingsFolder.comicProjects,
+      SettingsFolder.comicStickers,
+      SettingsFolder.comicTemplates,
+      SettingsFolder.comicFonts,
     }.contains(folder)) {
       await Directory(path).create(recursive: true);
     }

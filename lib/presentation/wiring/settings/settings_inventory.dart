@@ -147,6 +147,10 @@ final settingsFoldersProvider = FutureProvider<Map<SettingsFolder, String>>((
     SettingsFolder.logs:
         AppLogger.logDirectory ?? p.join(docs.path, 'NAI_Launcher', 'logs'),
     SettingsFolder.agent: ref.read(naiAgentWorkspaceStoreProvider).root.path,
+    SettingsFolder.comicProjects: await getUserAssetPath('comic_projects'),
+    SettingsFolder.comicStickers: await getUserAssetPath('comic_stickers'),
+    SettingsFolder.comicTemplates: await getUserAssetPath('comic_templates'),
+    SettingsFolder.comicFonts: await getUserAssetPath('comic_fonts'),
   };
 });
 
@@ -334,6 +338,12 @@ final settingsStorageDataProvider = FutureProvider<SettingsStorageData>((
       p.join(support.path, 'autocomplete'),
     ],
     SettingsStorageKind.agent: [folders[SettingsFolder.agent]!],
+    SettingsStorageKind.comicWorkspace: [
+      folders[SettingsFolder.comicProjects]!,
+      folders[SettingsFolder.comicStickers]!,
+      folders[SettingsFolder.comicTemplates]!,
+      folders[SettingsFolder.comicFonts]!,
+    ],
   };
   final categoryMeasurements =
       <SettingsStorageKind, Map<String, SettingsDirectoryMeasurement>>{};

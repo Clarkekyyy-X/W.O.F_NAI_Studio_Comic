@@ -33,6 +33,7 @@ import '../widgets/common/update_check_dialog.dart';
 const navBranchPages = <AppBranch, NavPage>{
   AppBranch.generation: NavPage.generation,
   AppBranch.styleExplore: NavPage.styleExplore,
+  AppBranch.comicWorkspace: NavPage.comicWorkspace,
   AppBranch.localGallery: NavPage.localGallery,
   AppBranch.onlineGallery: NavPage.onlineGallery,
   AppBranch.promptBlockLibrary: NavPage.promptBlocks,

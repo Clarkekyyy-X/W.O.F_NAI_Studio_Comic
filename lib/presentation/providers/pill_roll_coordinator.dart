@@ -19,6 +19,8 @@ import 'pill_workspace_provider.dart';
 class PillRollCoordinator {
   const PillRollCoordinator(this._ref);
 
+  /// 漫画工作台分镜独占 scope 前缀，与主生图页隔离。
+  static const String comicScopePrefix = 'comic:';
   static final RegExp _charScopePattern = RegExp(r'^char:(.+):(pos|neg)$');
 
   final Ref _ref;
@@ -52,6 +54,7 @@ class PillRollCoordinator {
     // 快照一份再遍历：推送过程可能触发 forgetScope 改动注册表
     final scopes = PillWorkspaceNotifier.activeScopes.toList();
     for (final scope in scopes) {
+      if (scope.startsWith(comicScopePrefix)) continue;
       final provider = pillWorkspaceProvider(scope);
       if (!_ref.exists(provider)) continue;
       final changed = _ref.read(provider.notifier).rollAllRandom();
@@ -59,6 +62,25 @@ class PillRollCoordinator {
       final projection = _ref.read(provider).projection;
       rolled[scope] = projection;
       syncLaneProjection(scope, projection);
+    }
+    return rolled;
+  }
+
+  /// 仅对指定 scope 列表执行块实例随机重 roll 并返回变更后的 scope→投影表。
+  ///
+  /// 不会写入全局 [generationParamsNotifierProvider] 或
+  /// [characterPromptNotifierProvider]，供漫画分镜等隔离工作区按需调用。
+  Map<String, String> rollScopes(List<String> scopes) {
+    if (scopes.isEmpty) return const {};
+    final rolled = <String, String>{};
+    final seen = <String>{};
+    for (final scope in scopes) {
+      if (!seen.add(scope)) continue;
+      final provider = pillWorkspaceProvider(scope);
+      if (!_ref.exists(provider)) continue;
+      final changed = _ref.read(provider.notifier).rollAllRandom();
+      if (!changed) continue;
+      rolled[scope] = _ref.read(provider).projection;
     }
     return rolled;
   }
@@ -72,6 +94,7 @@ class PillRollCoordinator {
 
   /// 块库编辑等非 roll 变更也可调用，确保未挂载编辑器的 lane 同步到生成状态。
   void syncLaneProjection(String scope, String projection) {
+    if (scope.startsWith(comicScopePrefix)) return;
     if (scope == PillScopes.main) {
       _ref
           .read(generationParamsNotifierProvider.notifier)

@@ -866,6 +866,7 @@ enum SettingsStorageKind {
   ragIndex,
   dictionaries,
   agent,
+  comicWorkspace,
   other,
 }
 
@@ -905,6 +906,10 @@ enum SettingsFolder {
   appData,
   logs,
   agent,
+  comicProjects,
+  comicStickers,
+  comicTemplates,
+  comicFonts,
 }
 
 @immutable

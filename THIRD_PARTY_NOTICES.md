@@ -142,3 +142,58 @@ project is copied into this application; the Dart implementation follows
 the same high-level semantics (per-parent fairness guarantee, random
 injection quota, weighted-parent crossover, dedup attempts) with
 intentional, documented deviations for this app's prompt-block model.
+
+---
+
+## Comic Edition Additions
+
+### Upstream Fork Attribution
+
+[Clarkekyyy-X/W.O.F_NAI_Studio_Comic](https://github.com/Clarkekyyy-X/W.O.F_NAI_Studio_Comic)
+is a community derivative fork of
+[z15087716457-stack/W.O.F_NAI_Launcher](https://github.com/z15087716457-stack/W.O.F_NAI_Launcher)
+(MIT License, synchronized through `v2.7.0`), which itself builds upon
+[Aaalice233/Aaalice_NAI_Launcher](https://github.com/Aaalice233/Aaalice_NAI_Launcher)
+(MIT License). All original application notices above remain in full effect.
+
+### novelai_local_web (workflow & layout reference)
+
+The manual multi-page comic panel workflow and selected basic panel layout
+concepts in the Comic Studio were inspired by
+[YILING0013/novelai_local_web](https://github.com/YILING0013/novelai_local_web)
+(AGPL-3.0). No source code, assets, or shaders from `novelai_local_web` are
+copied into or redistributed with this repository; all Comic Studio models,
+geometry engines, rendering, state management, and UI are independently written
+in Dart and Flutter for W.O.F NAI Studio's architecture.
+
+### Bundled Comic Open-Source Fonts (`assets/comic_fonts/`)
+
+The Comic Studio bundles 16 open-source font families (20 static font files)
+licensed under the **SIL Open Font License 1.1 (OFL-1.1)**, permitting free
+personal, commercial, embedding, and redistribution use:
+
+- **Claude Editorial Style**: Source Serif 4 (Regular/Bold/Italic), Inter (Regular/Bold), LXGW WenKai Lite (Regular)
+- **Manga Dialogue & Monologue**: Shippori Mincho (Medium), Zen Maru Gothic (Medium), Kiwi Maru (Regular), Zen Kurenaido (Regular)
+- **Doujinshi & Manga SFX**: Yuji Boku (Regular), Potta One (Regular), Dela Gothic One (Regular), Reggae One (Regular), Mochiy Pop One (Regular), Hachi Maru Pop (Regular), Kaisei Tokumin (Bold)
+- **CN / KR Modern Comic**: Smiley Sans (Oblique), Pretendard (Regular/Bold; reuses the upstream `assets/fonts/Pretendard-*.otf` font registration)
+
+Complete per-family upstream repository links and license details are included
+in `assets/comic_fonts/LICENSES.txt` and `assets/comic_fonts/fonts_manifest.json`.
+
+### Bundled Procedural Comic Stickers (`assets/comic_stickers/`)
+
+All 157 built-in comic stickers (PNG and Flutter-safe SVG assets indexed by
+`assets/comic_stickers/manifest.json`) are procedurally generated original
+abstract manga graphic elements (speed/focus lines, screentones, speech-bubble
+accents, emotion symbols, SFX lettering rendered from SIL OFL 1.1 fonts, and
+abstract comic effects/censor bars) created specifically for this project and
+distributed under CC0-1.0 / MIT-compatible terms with zero third-party
+restricted artwork.
+
+`assets/comic_stickers/external_sources.json` contains **outbound reference
+links only** to third-party free-to-use manga material websites (such as
+TOPECONHEROES sites, BOOTH free listings, and CC0 screentone packs) whose
+terms prohibit redistribution. None of those third-party files are bundled in
+this repository or its releases; users may optionally download materials
+directly from those websites into their local `user-data/comic_stickers/custom/`
+folder for personal use under each site's respective terms.

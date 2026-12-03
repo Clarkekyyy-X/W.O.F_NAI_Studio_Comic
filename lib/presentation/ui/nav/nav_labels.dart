@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../../../core/utils/localization_extension.dart';
@@ -9,6 +10,7 @@ extension NavPageLook on NavPage {
   IconData get icon => switch (this) {
     NavPage.generation => StudioIcons.generation,
     NavPage.styleExplore => StudioIcons.styleExplore,
+    NavPage.comicWorkspace => Icons.view_quilt_outlined,
     NavPage.localGallery => StudioIcons.localGallery,
     NavPage.onlineGallery => StudioIcons.onlineGallery,
     NavPage.promptBlocks => StudioIcons.promptBlocks,
@@ -24,6 +26,7 @@ extension NavPageLook on NavPage {
     return switch (this) {
       NavPage.generation => l.navShell_page_generation,
       NavPage.styleExplore => l.navShell_page_styleExplore,
+      NavPage.comicWorkspace => l.navShell_page_comicWorkspace,
       NavPage.localGallery => l.navShell_page_localGallery,
       NavPage.onlineGallery => l.navShell_page_onlineGallery,
       NavPage.promptBlocks => l.navShell_page_promptBlocks,

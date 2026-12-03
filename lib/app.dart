@@ -177,6 +177,9 @@ class NAILauncherApp extends ConsumerWidget {
       ShortcutIds.navigateToTagWiki: () {
         router.go(AppRoutes.tagWiki);
       },
+      ShortcutIds.navigateToComicWorkspace: () {
+        router.go(AppRoutes.comicWorkspace);
+      },
 
       ShortcutIds.openResourceWindow: () {
         unawaited(ref.read(resourceWindowOpenerProvider).toggle());

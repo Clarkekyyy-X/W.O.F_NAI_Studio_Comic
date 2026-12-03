@@ -2515,6 +2515,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get shortcut_action_navigate_to_settings => '설정';
 
   @override
+  String get shortcut_action_navigate_to_comic_workspace => '만화 작업실';
+
+  @override
   String get shortcut_action_generate_image => '이미지 생성';
 
   @override
@@ -7899,6 +7902,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get navShell_page_styleExplore => '화풍 탐색';
+
+  @override
+  String get navShell_page_comicWorkspace => '만화 작업실';
 
   @override
   String get navShell_page_localGallery => '로컬 갤러리';
@@ -15225,6 +15231,21 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get set_stAgent => 'Agent';
+
+  @override
+  String get set_stComicWorkspace => '만화 작업실';
+
+  @override
+  String get set_stComicProjects => '만화 프로젝트';
+
+  @override
+  String get set_stComicStickers => '만화 스티커';
+
+  @override
+  String get set_stComicTemplates => '만화 템플릿';
+
+  @override
+  String get set_stComicFonts => '만화 사용자 글꼴';
 
   @override
   String get set_stSave => '저장';

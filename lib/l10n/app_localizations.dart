@@ -4626,6 +4626,12 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get shortcut_action_navigate_to_settings;
 
+  /// No description provided for @shortcut_action_navigate_to_comic_workspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic Studio'**
+  String get shortcut_action_navigate_to_comic_workspace;
+
   /// No description provided for @shortcut_action_generate_image.
   ///
   /// In en, this message translates to:
@@ -14042,6 +14048,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Style Explore'**
   String get navShell_page_styleExplore;
+
+  /// No description provided for @navShell_page_comicWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic Studio'**
+  String get navShell_page_comicWorkspace;
 
   /// No description provided for @navShell_page_localGallery.
   ///
@@ -27203,6 +27215,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Agent'**
   String get set_stAgent;
+
+  /// No description provided for @set_stComicWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic Studio'**
+  String get set_stComicWorkspace;
+
+  /// No description provided for @set_stComicProjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic projects'**
+  String get set_stComicProjects;
+
+  /// No description provided for @set_stComicStickers.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic stickers'**
+  String get set_stComicStickers;
+
+  /// No description provided for @set_stComicTemplates.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic templates'**
+  String get set_stComicTemplates;
+
+  /// No description provided for @set_stComicFonts.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic custom fonts'**
+  String get set_stComicFonts;
 
   /// No description provided for @set_stSave.
   ///

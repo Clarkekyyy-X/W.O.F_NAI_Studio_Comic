@@ -15,6 +15,7 @@ class ShortcutIds {
   static const String navigateToPreciseRefLibrary =
       'navigate_to_precise_ref_library';
   static const String navigateToTagWiki = 'navigate_to_tag_wiki';
+  static const String navigateToComicWorkspace = 'navigate_to_comic_workspace';
 
   // 生成页面快捷键
   static const String generateImage = 'generate_image';
@@ -102,6 +103,7 @@ class DefaultShortcuts {
     ShortcutIds.navigateToPreciseRefLibrary: 'ctrl+7',
     ShortcutIds.navigateToTagWiki: 'ctrl+8',
     ShortcutIds.navigateToStatistics: 'ctrl+9',
+    ShortcutIds.navigateToComicWorkspace: 'ctrl+0',
     ShortcutIds.navigateToSettings: 'ctrl+comma',
   };
 
@@ -193,6 +195,7 @@ class DefaultShortcuts {
       case ShortcutIds.navigateToStyleExplore:
       case ShortcutIds.navigateToPreciseRefLibrary:
       case ShortcutIds.navigateToTagWiki:
+      case ShortcutIds.navigateToComicWorkspace:
       case ShortcutIds.minimizeToTray:
       case ShortcutIds.quitApp:
       case ShortcutIds.showShortcutHelp:

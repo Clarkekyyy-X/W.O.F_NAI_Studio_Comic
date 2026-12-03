@@ -484,6 +484,7 @@ class SettingsStoragePage extends StatelessWidget {
       SettingsStorageKind.ragIndex => l.set_stRag,
       SettingsStorageKind.dictionaries => l.set_stDict,
       SettingsStorageKind.agent => l.set_stAgent,
+      SettingsStorageKind.comicWorkspace => l.set_stComicWorkspace,
       SettingsStorageKind.other => l.set_stOther,
     };
     String folderName(SettingsFolder f) => switch (f) {
@@ -494,6 +495,10 @@ class SettingsStoragePage extends StatelessWidget {
       SettingsFolder.appData => l.set_stAppDataShort,
       SettingsFolder.logs => l.set_stLogs,
       SettingsFolder.agent => l.set_stAgent,
+      SettingsFolder.comicProjects => l.set_stComicProjects,
+      SettingsFolder.comicStickers => l.set_stComicStickers,
+      SettingsFolder.comicTemplates => l.set_stComicTemplates,
+      SettingsFolder.comicFonts => l.set_stComicFonts,
     };
     return _StaleStorageRefresh(
       measuredAt: st.measuredAt,
@@ -516,6 +521,10 @@ class SettingsStoragePage extends StatelessWidget {
                   SettingsFolder.images,
                   SettingsFolder.vibes,
                   SettingsFolder.preciseRefs,
+                  SettingsFolder.comicProjects,
+                  SettingsFolder.comicStickers,
+                  SettingsFolder.comicTemplates,
+                  SettingsFolder.comicFonts,
                   SettingsFolder.thumbnails,
                   SettingsFolder.appData,
                   SettingsFolder.logs,

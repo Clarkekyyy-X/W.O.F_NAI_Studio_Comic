@@ -54,6 +54,11 @@ List<SettingsStorageSlice> settingsClassifyStorage({
         // A reference library is more specific than its enclosing image root.
         // Its non-library files are Other, never relabelled as gallery images.
         priority = isLibraryFile ? 100 : 70;
+      } else if (kind == SettingsStorageKind.comicWorkspace) {
+        // Comic projects, stickers, templates and custom fonts live under
+        // user-data/comic_* and stay attributed to the comic workspace even if
+        // nested inside an enclosing gallery root.
+        priority = 80;
       } else if (gallery) {
         owner = file.thumbnail
             ? SettingsStorageKind.thumbnails

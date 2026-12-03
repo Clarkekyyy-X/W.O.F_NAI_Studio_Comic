@@ -1,0 +1,61 @@
+W.O.F NAI Studio — Comic Workbench Bundled Open-Source Fonts Licenses
+======================================================================
+All 16 bundled comic font families (20 font files) are licensed under the
+SIL Open Font License 1.1 (OFL-1.1), permitting free personal, commercial,
+embedding, and redistribution use.
+
+Note: LXGW WenKai Lite is derived directly from Klee One (Fontworks) with
+complete Simplified/Traditional Chinese coverage added, covering both the
+Claude-style Chinese literary aesthetic and Klee One Japanese monologue style.
+
+- Source Serif 4 (SIL OFL 1.1)
+  Files   : SourceSerif4-Regular.ttf, SourceSerif4-Bold.ttf, SourceSerif4-Italic.ttf
+  Upstream: https://github.com/adobe-fonts/source-serif
+- Inter (SIL OFL 1.1)
+  Files   : Inter-Regular.ttf, Inter-Bold.ttf
+  Upstream: https://github.com/rsms/inter
+- LXGW WenKai Lite (SIL OFL 1.1)
+  Files   : LXGWWenKaiLite-Regular.ttf
+  Upstream: https://github.com/lxgw/LxgwWenKai-Lite
+- Shippori Mincho (SIL OFL 1.1)
+  Files   : ShipporiMincho-Medium.ttf
+  Upstream: https://github.com/fontdasu/ShipporiMincho
+- Zen Maru Gothic (SIL OFL 1.1)
+  Files   : ZenMaruGothic-Medium.ttf
+  Upstream: https://github.com/googlefonts/zen-marugothic
+- Kiwi Maru (SIL OFL 1.1)
+  Files   : KiwiMaru-Regular.ttf
+  Upstream: https://github.com/Kiwi-KawagotoKajiru/Kiwi-Maru
+- Zen Kurenaido (SIL OFL 1.1)
+  Files   : ZenKurenaido-Regular.ttf
+  Upstream: https://github.com/googlefonts/zen-kurenaido
+- Yuji Boku (SIL OFL 1.1)
+  Files   : YujiBoku-Regular.ttf
+  Upstream: https://github.com/googlefonts/yuji
+- Potta One (SIL OFL 1.1)
+  Files   : PottaOne-Regular.ttf
+  Upstream: https://github.com/fontdasu/Potta
+- Dela Gothic One (SIL OFL 1.1)
+  Files   : DelaGothicOne-Regular.ttf
+  Upstream: https://github.com/Artakana/DelaGothic
+- Reggae One (SIL OFL 1.1)
+  Files   : ReggaeOne-Regular.ttf
+  Upstream: https://github.com/fontworks-fonts/Reggae
+- Mochiy Pop One (SIL OFL 1.1)
+  Files   : MochiyPopOne-Regular.ttf
+  Upstream: https://github.com/fontdasu/Mochiypop
+- Hachi Maru Pop (SIL OFL 1.1)
+  Files   : HachiMaruPop-Regular.ttf
+  Upstream: https://github.com/googlefonts/hachi-maru-pop
+- Kaisei Tokumin (SIL OFL 1.1)
+  Files   : KaiseiTokumin-Bold.ttf
+  Upstream: https://github.com/FontDesignKaisei/Kaisei
+- Smiley Sans (SIL OFL 1.1)
+  Files   : SmileySans-Oblique.ttf
+  Upstream: https://github.com/atelier-anchor/smiley-sans
+- Pretendard (SIL OFL 1.1)
+  Files   : Pretendard-Regular.otf, Pretendard-Bold.otf
+  Upstream: https://github.com/orioncactus/pretendard
+
+SIL Open Font License (OFL) Version 1.1 Text:
+https://scripts.sil.org/OFL

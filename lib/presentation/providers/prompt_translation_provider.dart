@@ -195,8 +195,23 @@ class PromptTranslationCoordinator {
   _adjustmentUndo = {};
   final Map<bool, Map<String, ({PillDocument before, PillDocument after})>>
   _plainTextUndo = {};
+  final Map<String, Map<String, ({PillDocument before, PillDocument after})>>
+  _scopedPlainTextUndo = {};
 
-  List<String> _scopes(bool negative, {bool includeDisabled = false}) {
+  static bool _isGlobalScope(String scope) =>
+      scope == PillScopes.main ||
+      scope == PillScopes.negative ||
+      scope.startsWith('char:');
+
+  static String _scopedUndoKey(bool negative, List<String> scopesOverride) =>
+      '${negative ? 'neg' : 'pos'}:${scopesOverride.join('\u0000')}';
+
+  List<String> _scopes(
+    bool negative, {
+    bool includeDisabled = false,
+    List<String>? scopesOverride,
+  }) {
+    if (scopesOverride != null) return scopesOverride;
     final characters = _ref.read(characterPromptNotifierProvider).characters;
     return [
       negative ? PillScopes.negative : PillScopes.main,
@@ -208,16 +223,19 @@ class PromptTranslationCoordinator {
     ];
   }
 
-  void _seedIfNeeded(String scope) {
+  void _seedIfNeeded(String scope, {Map<String, String>? plainTextSeed}) {
     final provider = pillWorkspaceProvider(scope);
     final document = _ref.read(provider).document;
     if (document.text.isNotEmpty || document.instances.isNotEmpty) return;
     String plain;
-    if (scope == PillScopes.main || scope == PillScopes.negative) {
+    if (plainTextSeed != null && plainTextSeed.containsKey(scope)) {
+      plain = plainTextSeed[scope]!;
+    } else if (scope == PillScopes.main || scope == PillScopes.negative) {
       final params = _ref.read(generationParamsNotifierProvider);
       plain = scope == PillScopes.main ? params.prompt : params.negativePrompt;
-    } else {
-      final id = scope.split(':')[1];
+    } else if (scope.startsWith('char:')) {
+      final parts = scope.split(':');
+      final id = parts.length > 1 ? parts[1] : '';
       final character = _ref
           .read(characterPromptNotifierProvider)
           .characters
@@ -226,14 +244,23 @@ class PromptTranslationCoordinator {
       plain = scope.endsWith(':neg')
           ? character?.negativePrompt ?? ''
           : character?.prompt ?? '';
+    } else {
+      return;
     }
     if (plain.isNotEmpty) {
       _ref.read(provider.notifier).replaceWithPlainText(plain);
     }
   }
 
-  Map<String, PillDocument> adjustmentDocuments(bool negative) => {
-    for (final scope in _scopes(negative, includeDisabled: true))
+  Map<String, PillDocument> adjustmentDocuments(
+    bool negative, {
+    List<String>? scopesOverride,
+  }) => {
+    for (final scope in _scopes(
+      negative,
+      includeDisabled: true,
+      scopesOverride: scopesOverride,
+    ))
       scope: _ref.read(pillWorkspaceProvider(scope)).document,
   };
 
@@ -261,35 +288,49 @@ class PromptTranslationCoordinator {
           },
   ];
 
-  String adjustmentVersion(bool negative) => sha256
-      .convert(
-        utf8.encode(
-          jsonEncode({
-            for (final entry in adjustmentDocuments(negative).entries)
-              entry.key: entry.value.toJson(),
-          }),
-        ),
-      )
-      .toString();
+  String adjustmentVersion(bool negative, {List<String>? scopesOverride}) =>
+      sha256
+          .convert(
+            utf8.encode(
+              jsonEncode({
+                for (final entry in adjustmentDocuments(
+                  negative,
+                  scopesOverride: scopesOverride,
+                ).entries)
+                  entry.key: entry.value.toJson(),
+              }),
+            ),
+          )
+          .toString();
 
-  Map<String, dynamic> readAdjustment(bool negative) => {
-    'version': adjustmentVersion(negative),
-    'blocks': blockMap(adjustmentDocuments(negative)),
+  Map<String, dynamic> readAdjustment(
+    bool negative, {
+    List<String>? scopesOverride,
+  }) => {
+    'version': adjustmentVersion(negative, scopesOverride: scopesOverride),
+    'blocks': blockMap(
+      adjustmentDocuments(negative, scopesOverride: scopesOverride),
+    ),
   };
 
   Map<String, dynamic> editAdjustment(
     bool negative,
     String expectedVersion,
-    List<Map<String, dynamic>> operations,
-  ) {
+    List<Map<String, dynamic>> operations, {
+    List<String>? scopesOverride,
+  }) {
     if (_ref.read(promptTranslationBusyProvider) ||
-        adjustmentVersion(negative) != expectedVersion) {
+        adjustmentVersion(negative, scopesOverride: scopesOverride) !=
+            expectedVersion) {
       throw const NaiAgentToolError(
         'translation_conflict',
         'Document changed; read blocks again',
       );
     }
-    final before = adjustmentDocuments(negative);
+    final before = adjustmentDocuments(
+      negative,
+      scopesOverride: scopesOverride,
+    );
     final after = TranslationBlockEdit.apply(before, operations);
     // No await between validation, in-memory backup and writes. The coordinator
     // groups all lanes in one conflict-safe undo entry before replacing them.
@@ -306,20 +347,25 @@ class PromptTranslationCoordinator {
           .read(pillWorkspaceProvider(entry.key).notifier)
           .replaceIfCurrent(entry.value.before, entry.value.after);
     }
-    return readAdjustment(negative);
+    return readAdjustment(negative, scopesOverride: scopesOverride);
   }
 
-  bool hasTranslations(bool negative) => _scopes(negative).any((scope) {
-    return _ref
-        .read(pillWorkspaceProvider(scope))
-        .document
-        .instances
-        .values
-        .any((instance) => instance.translation != null);
-  });
+  bool hasTranslations(bool negative, {List<String>? scopesOverride}) =>
+      _scopes(negative, scopesOverride: scopesOverride).any((scope) {
+        return _ref
+            .read(pillWorkspaceProvider(scope))
+            .document
+            .instances
+            .values
+            .any((instance) => instance.translation != null);
+      });
 
-  bool hasAnyTranslations(bool negative) =>
-      _scopes(negative, includeDisabled: true).any((scope) {
+  bool hasAnyTranslations(bool negative, {List<String>? scopesOverride}) =>
+      _scopes(
+        negative,
+        includeDisabled: true,
+        scopesOverride: scopesOverride,
+      ).any((scope) {
         return _ref
             .read(pillWorkspaceProvider(scope))
             .document
@@ -331,11 +377,16 @@ class PromptTranslationCoordinator {
   int clearTranslations(
     bool negative, {
     PromptTranslationMode mode = PromptTranslationMode.blocks,
+    List<String>? scopesOverride,
   }) {
     if (_ref.read(promptTranslationBusyProvider)) return 0;
     var cleared = 0;
     final undo = <String, ({PillDocument before, PillDocument after})>{};
-    final scopes = _scopes(negative, includeDisabled: true);
+    final scopes = _scopes(
+      negative,
+      includeDisabled: true,
+      scopesOverride: scopesOverride,
+    );
     for (final scope in scopes) {
       final lane = pillWorkspaceProvider(scope);
       final before = _ref.read(lane).document;
@@ -352,14 +403,25 @@ class PromptTranslationCoordinator {
       cleared += count;
     }
     if (cleared > 0) {
-      _plainTextUndo[negative] = undo;
+      if (scopesOverride == null) {
+        _plainTextUndo[negative] = undo;
+      } else {
+        _scopedPlainTextUndo[_scopedUndoKey(negative, scopesOverride)] = undo;
+      }
     }
     return cleared;
   }
 
-  bool canRestoreTranslations(bool negative) {
-    final scopes = _scopes(negative, includeDisabled: true).toSet();
-    return _plainTextUndo[negative]?.entries.any((entry) {
+  bool canRestoreTranslations(bool negative, {List<String>? scopesOverride}) {
+    final scopes = _scopes(
+      negative,
+      includeDisabled: true,
+      scopesOverride: scopesOverride,
+    ).toSet();
+    final undo = scopesOverride == null
+        ? _plainTextUndo[negative]
+        : _scopedPlainTextUndo[_scopedUndoKey(negative, scopesOverride)];
+    return undo?.entries.any((entry) {
           return scopes.contains(entry.key) &&
               _ref.read(pillWorkspaceProvider(entry.key)).document ==
                   entry.value.after;
@@ -368,11 +430,17 @@ class PromptTranslationCoordinator {
   }
 
   /// Restore only untouched fields; never replace newer edits or deleted roles.
-  bool restoreTranslations(bool negative) {
+  bool restoreTranslations(bool negative, {List<String>? scopesOverride}) {
     if (_ref.read(promptTranslationBusyProvider)) return false;
-    final undo = _plainTextUndo.remove(negative);
+    final undo = scopesOverride == null
+        ? _plainTextUndo.remove(negative)
+        : _scopedPlainTextUndo.remove(_scopedUndoKey(negative, scopesOverride));
     if (undo == null) return false;
-    final scopes = _scopes(negative, includeDisabled: true).toSet();
+    final scopes = _scopes(
+      negative,
+      includeDisabled: true,
+      scopesOverride: scopesOverride,
+    ).toSet();
     var restored = false;
     for (final entry in undo.entries) {
       if (!scopes.contains(entry.key)) continue;
@@ -388,8 +456,13 @@ class PromptTranslationCoordinator {
   void toggleAll(
     bool negative, {
     PromptTranslationMode mode = PromptTranslationMode.blocks,
+    List<String>? scopesOverride,
   }) {
-    final scopes = _scopes(negative, includeDisabled: true);
+    final scopes = _scopes(
+      negative,
+      includeDisabled: true,
+      scopesOverride: scopesOverride,
+    );
     if (mode == PromptTranslationMode.inline) {
       final documents = {
         for (final scope in scopes)
@@ -433,26 +506,32 @@ class PromptTranslationCoordinator {
   Future<PromptTranslationResult> translate(
     bool negative, {
     PromptTranslationMode mode = PromptTranslationMode.blocks,
+    List<String>? scopesOverride,
+    Map<String, String>? plainTextSeed,
   }) async {
     if (_ref.read(promptTranslationBusyProvider)) {
       return const PromptTranslationResult(0, 0);
     }
     final snapshots = <String, PillDocument>{};
-    for (final scope in _scopes(negative)) {
-      _seedIfNeeded(scope);
+    for (final scope in _scopes(negative, scopesOverride: scopesOverride)) {
+      _seedIfNeeded(scope, plainTextSeed: plainTextSeed);
       snapshots[scope] = _ref.read(pillWorkspaceProvider(scope)).document;
     }
     return _translateSnapshots(
       negative,
       snapshots,
       mode: mode,
-      sessionId: 'prompt-translation-${negative ? 'neg' : 'pos'}',
+      sessionId: scopesOverride == null
+          ? 'prompt-translation-${negative ? 'neg' : 'pos'}'
+          : 'prompt-translation-${negative ? 'neg' : 'pos'}-scoped',
+      scopesOverride: scopesOverride,
     );
   }
 
   Future<PromptTranslationResult> translateInlineScope(
     String scope, {
     required bool Function() canApply,
+    List<String>? scopesOverride,
   }) => _translateSnapshots(
     scope == PillScopes.negative || scope.endsWith(':neg'),
     {scope: _ref.read(pillWorkspaceProvider(scope)).document},
@@ -460,6 +539,7 @@ class PromptTranslationCoordinator {
     sessionId: 'prompt-auto-$scope',
     automatic: true,
     canApply: canApply,
+    scopesOverride: scopesOverride ?? (_isGlobalScope(scope) ? null : [scope]),
   );
 
   Future<PromptTranslationResult> _translateSnapshots(
@@ -469,6 +549,7 @@ class PromptTranslationCoordinator {
     required String sessionId,
     bool automatic = false,
     bool Function()? canApply,
+    List<String>? scopesOverride,
   }) async {
     if (_ref.read(promptTranslationBusyProvider) || canApply?.call() == false) {
       return const PromptTranslationResult(0, 0);
@@ -535,7 +616,10 @@ class PromptTranslationCoordinator {
       var converted = 0;
       var changed = 0;
       final undo = <String, ({PillDocument before, PillDocument after})>{};
-      final validScopes = _scopes(negative).toSet();
+      final validScopes = _scopes(
+        negative,
+        scopesOverride: scopesOverride,
+      ).toSet();
       for (final entry in replacements.entries) {
         final scope = entry.key;
         if (!validScopes.contains(scope)) {
@@ -554,7 +638,8 @@ class PromptTranslationCoordinator {
         }
       }
       if (!automatic) _lastUndo = undo;
-      if (mode == PromptTranslationMode.blocks &&
+      if (scopesOverride == null &&
+          mode == PromptTranslationMode.blocks &&
           converted > 0 &&
           exchanges.isNotEmpty) {
         _ref.read(promptTranslationContextsProvider.notifier).state = {
@@ -779,10 +864,14 @@ class PromptTranslationCoordinator {
     }
   }
 
-  bool canUndoAdjustment(bool negative) {
+  bool canUndoAdjustment(bool negative, {List<String>? scopesOverride}) {
     final history = _adjustmentUndo[negative];
     if (history == null || history.isEmpty) return false;
-    final scopes = _scopes(negative, includeDisabled: true).toSet();
+    final scopes = _scopes(
+      negative,
+      includeDisabled: true,
+      scopesOverride: scopesOverride,
+    ).toSet();
     final undo = history.last;
     return undo.keys.every(scopes.contains) &&
         undo.entries.every(
@@ -793,8 +882,10 @@ class PromptTranslationCoordinator {
         );
   }
 
-  bool undoAdjustment(bool negative) {
-    if (!canUndoAdjustment(negative)) return false;
+  bool undoAdjustment(bool negative, {List<String>? scopesOverride}) {
+    if (!canUndoAdjustment(negative, scopesOverride: scopesOverride)) {
+      return false;
+    }
     final undo = _adjustmentUndo[negative]!.removeLast();
     for (final entry in undo.entries) {
       final lane = pillWorkspaceProvider(entry.key);

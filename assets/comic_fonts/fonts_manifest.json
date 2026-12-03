@@ -1,0 +1,415 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-04",
+  "total_families": 16,
+  "total_files": 20,
+  "total_size_mb": 71.68,
+  "groups": [
+    {
+      "id": "claude_style",
+      "name_zh": "仿 Claude 风格",
+      "name_en": "Claude Editorial Style",
+      "order": 1
+    },
+    {
+      "id": "manga_dialogue",
+      "name_zh": "日漫对白与独白",
+      "name_en": "Manga Dialogue & Monologue",
+      "order": 2
+    },
+    {
+      "id": "doujin_sfx",
+      "name_zh": "本子与拟声词",
+      "name_en": "Doujinshi & Manga SFX",
+      "order": 3
+    },
+    {
+      "id": "cn_kr_modern",
+      "name_zh": "中文与韩漫现代",
+      "name_en": "CN / KR Modern Comic",
+      "order": 4
+    }
+  ],
+  "fonts": [
+    {
+      "id": "source_serif_4",
+      "family": "Source Serif 4",
+      "display_name_zh": "Source Serif 4（仿 Claude 衬线）",
+      "display_name_en": "Source Serif 4 (Claude Serif)",
+      "group": "claude_style",
+      "files": [
+        {
+          "asset": "fonts/SourceSerif4-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 329796,
+          "glyph_count": 1463
+        },
+        {
+          "asset": "fonts/SourceSerif4-Bold.ttf",
+          "weight": 700,
+          "style": "normal",
+          "size_bytes": 330064,
+          "glyph_count": 1463
+        },
+        {
+          "asset": "fonts/SourceSerif4-Italic.ttf",
+          "weight": 400,
+          "style": "italic",
+          "size_bytes": 207908,
+          "glyph_count": 1093
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/adobe-fonts/source-serif",
+      "sample_text": "Chapter I. The quiet afternoon light.",
+      "recommended_scale_x": 1.0,
+      "supports_vertical": false,
+      "total_size_mb": 0.83
+    },
+    {
+      "id": "inter",
+      "family": "Inter",
+      "display_name_zh": "Inter（仿 Claude 现代无衬线）",
+      "display_name_en": "Inter (Claude Clean Sans)",
+      "group": "claude_style",
+      "files": [
+        {
+          "asset": "fonts/Inter-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 341396,
+          "glyph_count": 2933
+        },
+        {
+          "asset": "fonts/Inter-Bold.ttf",
+          "weight": 700,
+          "style": "normal",
+          "size_bytes": 343104,
+          "glyph_count": 2933
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/rsms/inter",
+      "sample_text": "SYSTEM 01 // Crisp & Clean Dialogue.",
+      "recommended_scale_x": 1.0,
+      "supports_vertical": false,
+      "total_size_mb": 0.65
+    },
+    {
+      "id": "lxgw_wenkai_lite",
+      "family": "LXGW WenKai Lite",
+      "display_name_zh": "霞鹜文楷（仿 Claude 中文 / Klee 同源）",
+      "display_name_en": "LXGW WenKai Lite (Claude CN & JP)",
+      "group": "claude_style",
+      "files": [
+        {
+          "asset": "fonts/LXGWWenKaiLite-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 13949472,
+          "glyph_count": 26115
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/lxgw/LxgwWenKai-Lite",
+      "sample_text": "窗外的雨停了，微风拂过书页。あの日から…",
+      "recommended_scale_x": 1.0,
+      "supports_vertical": true,
+      "total_size_mb": 13.3
+    },
+    {
+      "id": "shippori_mincho",
+      "family": "Shippori Mincho",
+      "display_name_zh": "筑紫风明朝（Shippori Mincho）",
+      "display_name_en": "Shippori Mincho (Manga Standard)",
+      "group": "manga_dialogue",
+      "files": [
+        {
+          "asset": "fonts/ShipporiMincho-Medium.ttf",
+          "weight": 500,
+          "style": "normal",
+          "size_bytes": 8678848,
+          "glyph_count": 16359
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/fontdasu/ShipporiMincho",
+      "sample_text": "そんな…嘘でしょ？「本当だよ」",
+      "recommended_scale_x": 0.82,
+      "supports_vertical": true,
+      "total_size_mb": 8.28
+    },
+    {
+      "id": "zen_maru_gothic",
+      "family": "Zen Maru Gothic",
+      "display_name_zh": "软萌丸哥特（Zen Maru Gothic）",
+      "display_name_en": "Zen Maru Gothic (Soft Rounded)",
+      "group": "manga_dialogue",
+      "files": [
+        {
+          "asset": "fonts/ZenMaruGothic-Medium.ttf",
+          "weight": 500,
+          "style": "normal",
+          "size_bytes": 3810988,
+          "glyph_count": 7864
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/googlefonts/zen-marugothic",
+      "sample_text": "はぁ…っ、だめぇ…！可愛いね♪",
+      "recommended_scale_x": 0.88,
+      "supports_vertical": true,
+      "total_size_mb": 3.63
+    },
+    {
+      "id": "kiwi_maru",
+      "family": "Kiwi Maru",
+      "display_name_zh": "圆润手写心声（Kiwi Maru）",
+      "display_name_en": "Kiwi Maru (Friendly Rounded)",
+      "group": "manga_dialogue",
+      "files": [
+        {
+          "asset": "fonts/KiwiMaru-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 5065572,
+          "glyph_count": 9505
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/Kiwi-KawagotoKajiru/Kiwi-Maru",
+      "sample_text": "やったー！大成功だよ♪（嬉しいな）",
+      "recommended_scale_x": 0.94,
+      "supports_vertical": true,
+      "total_size_mb": 4.83
+    },
+    {
+      "id": "zen_kurenaido",
+      "family": "Zen Kurenaido",
+      "display_name_zh": "本子手写吐槽（Zen Kurenaido）",
+      "display_name_en": "Zen Kurenaido (Handwritten Aside)",
+      "group": "manga_dialogue",
+      "files": [
+        {
+          "asset": "fonts/ZenKurenaido-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 4303112,
+          "glyph_count": 7867
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/googlefonts/zen-kurenaido",
+      "sample_text": "（めっちゃドキドキしてる…！）",
+      "recommended_scale_x": 0.95,
+      "supports_vertical": true,
+      "total_size_mb": 4.1
+    },
+    {
+      "id": "yuji_boku",
+      "family": "Yuji Boku",
+      "display_name_zh": "浓墨毛笔颤栗（Yuji Boku）",
+      "display_name_en": "Yuji Boku (Ink Brush Impact)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/YujiBoku-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 8525588,
+          "glyph_count": 9504
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/googlefonts/yuji",
+      "sample_text": "ビクッ!! ゾクッ… ギュッ！",
+      "recommended_scale_x": 0.92,
+      "supports_vertical": true,
+      "total_size_mb": 8.13
+    },
+    {
+      "id": "potta_one",
+      "family": "Potta One",
+      "display_name_zh": "肉感胖字拟声（Potta One）",
+      "display_name_en": "Potta One (Plump Doujin SFX)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/PottaOne-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 4918516,
+          "glyph_count": 7365
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/fontdasu/Potta",
+      "sample_text": "どくどく はぁはぁ とろっ！",
+      "recommended_scale_x": 0.96,
+      "supports_vertical": true,
+      "total_size_mb": 4.69
+    },
+    {
+      "id": "dela_gothic_one",
+      "family": "Dela Gothic One",
+      "display_name_zh": "超粗重击黑体（Dela Gothic）",
+      "display_name_en": "Dela Gothic One (Heavy Impact)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/DelaGothicOne-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 2508848,
+          "glyph_count": 9194
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/Artakana/DelaGothic",
+      "sample_text": "ドーン!! ゴゴゴゴ ドンッ!!",
+      "recommended_scale_x": 1.0,
+      "supports_vertical": true,
+      "total_size_mb": 2.39
+    },
+    {
+      "id": "reggae_one",
+      "family": "Reggae One",
+      "display_name_zh": "锋利毛笔冲击（Reggae One）",
+      "display_name_en": "Reggae One (Sharp Action Brush)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/ReggaeOne-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 2153256,
+          "glyph_count": 9362
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/fontworks-fonts/Reggae",
+      "sample_text": "バシッ!! ズバッ!! やめてっ!!",
+      "recommended_scale_x": 0.9,
+      "supports_vertical": true,
+      "total_size_mb": 2.05
+    },
+    {
+      "id": "mochiy_pop_one",
+      "family": "Mochiy Pop One",
+      "display_name_zh": "圆润可爱萌字（Mochiy Pop）",
+      "display_name_en": "Mochiy Pop One (Cute Pop SFX)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/MochiyPopOne-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 5163948,
+          "glyph_count": 16908
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/fontdasu/Mochiypop",
+      "sample_text": "ドキドキ キラキラ ふにゃっ♪",
+      "recommended_scale_x": 0.96,
+      "supports_vertical": true,
+      "total_size_mb": 4.92
+    },
+    {
+      "id": "hachi_maru_pop",
+      "family": "Hachi Maru Pop",
+      "display_name_zh": "软糯羞涩手写（Hachi Maru Pop）",
+      "display_name_en": "Hachi Maru Pop (Shy Handwritten)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/HachiMaruPop-Regular.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 4385624,
+          "glyph_count": 7575
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/googlefonts/hachi-maru-pop",
+      "sample_text": "はぁ… ふぅ… 好きっ…",
+      "recommended_scale_x": 0.96,
+      "supports_vertical": true,
+      "total_size_mb": 4.18
+    },
+    {
+      "id": "kaisei_tokumin",
+      "family": "Kaisei Tokumin",
+      "display_name_zh": "文艺耽美明朝（Kaisei Tokumin）",
+      "display_name_en": "Kaisei Tokumin (Dramatic Serif)",
+      "group": "doujin_sfx",
+      "files": [
+        {
+          "asset": "fonts/KaiseiTokumin-Bold.ttf",
+          "weight": 700,
+          "style": "normal",
+          "size_bytes": 4366200,
+          "glyph_count": 9368
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/FontDesignKaisei/Kaisei",
+      "sample_text": "もう、逃げられない。運命の夜",
+      "recommended_scale_x": 0.86,
+      "supports_vertical": true,
+      "total_size_mb": 4.16
+    },
+    {
+      "id": "smiley_sans",
+      "family": "Smiley Sans",
+      "display_name_zh": "得意黑（国漫动感斜体）",
+      "display_name_en": "Smiley Sans (Dynamic CN Oblique)",
+      "group": "cn_kr_modern",
+      "files": [
+        {
+          "asset": "fonts/SmileySans-Oblique.ttf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 2629764,
+          "glyph_count": 9497
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/atelier-anchor/smiley-sans",
+      "sample_text": "绝地反击!! 高能预警 燃起来了",
+      "recommended_scale_x": 1.0,
+      "supports_vertical": true,
+      "total_size_mb": 2.51
+    },
+    {
+      "id": "pretendard",
+      "family": "Pretendard",
+      "display_name_zh": "Pretendard（韩漫现代黑体）",
+      "display_name_en": "Pretendard (Korean Webtoon)",
+      "group": "cn_kr_modern",
+      "files": [
+        {
+          "asset": "fonts/Pretendard-Regular.otf",
+          "weight": 400,
+          "style": "normal",
+          "size_bytes": 1574352,
+          "glyph_count": 14716
+        },
+        {
+          "asset": "fonts/Pretendard-Bold.otf",
+          "weight": 700,
+          "style": "normal",
+          "size_bytes": 1576660,
+          "glyph_count": 14716
+        }
+      ],
+      "license": "SIL OFL 1.1",
+      "upstream": "https://github.com/orioncactus/pretendard",
+      "sample_text": "잠깐만요! 지금 어디 가세요? Webtoon",
+      "recommended_scale_x": 0.96,
+      "supports_vertical": false,
+      "total_size_mb": 3.01
+    }
+  ]
+}

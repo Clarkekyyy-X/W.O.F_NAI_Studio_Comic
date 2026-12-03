@@ -2590,6 +2590,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcut_action_navigate_to_settings => 'Settings';
 
   @override
+  String get shortcut_action_navigate_to_comic_workspace => 'Comic Studio';
+
+  @override
   String get shortcut_action_generate_image => 'Generate Image';
 
   @override
@@ -8162,6 +8165,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get navShell_page_styleExplore => 'Style Explore';
+
+  @override
+  String get navShell_page_comicWorkspace => 'Comic Studio';
 
   @override
   String get navShell_page_localGallery => 'Local Gallery';
@@ -15649,6 +15655,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get set_stAgent => 'Agent';
+
+  @override
+  String get set_stComicWorkspace => 'Comic Studio';
+
+  @override
+  String get set_stComicProjects => 'Comic projects';
+
+  @override
+  String get set_stComicStickers => 'Comic stickers';
+
+  @override
+  String get set_stComicTemplates => 'Comic templates';
+
+  @override
+  String get set_stComicFonts => 'Comic custom fonts';
 
   @override
   String get set_stSave => 'Saving';

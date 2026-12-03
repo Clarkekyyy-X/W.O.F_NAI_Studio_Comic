@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-03",
+  "usage_note_zh": "以下外部素材站分为「可开源再分发(CC0/MIT/OFL)」与「个人下载自用推荐(免费商用但禁止随软件打包分发)」。下载任意 PNG/WebP/SVG 后直接拖入 user-data/comic_stickers/custom/<自定义分类文件夹>/ 并点击刷新即可在漫画工作台使用。",
+  "usage_note_en": "External manga sticker, screentone, and SFX repositories. Drop downloaded PNG/WebP/SVG files into user-data/comic_stickers/custom/<folder>/ and refresh to use immediately in Comic Workbench.",
+  "categories": [
+    {
+      "id": "jp_manga_effects_free",
+      "name_zh": "日漫综合效果线 / 对话框 / 拟声词免费站",
+      "name_en": "Japanese Manga Effects, Bubbles & SFX (Free Commercial)",
+      "sources": [
+        {
+          "id": "mangasozai",
+          "name": "マンガパーツSTOCK (Manga Parts Stock)",
+          "url": "https://mangasozai.com/",
+          "formats": ["SVG", "PNG", "JPG"],
+          "license": "Free Commercial (No Redistribution, max 20/project free tier)",
+          "redistributable": false,
+          "tags": ["集中线", "速度线", "海胆闪", "情绪符号", "日漫通用", "黑白本子"],
+          "description_zh": "TOPECONHEROES 旗下专业日漫部件站，含大量集中线、速度线、海胆闪、情绪符号与漫画背景，支持 SVG/PNG 免费商用（禁止再分发，单作品免费上限 20 个）。"
+        },
+        {
+          "id": "fukidesign",
+          "name": "フキダシデザイン (Fukidesign)",
+          "url": "https://fukidesign.com/",
+          "formats": ["PNG", "JPG", "AI"],
+          "license": "Free Commercial (No Redistribution, max 20/project free tier)",
+          "redistributable": false,
+          "tags": ["对话框", "气泡", "爆发框", "手绘框", "思考云"],
+          "description_zh": "1000+ 种专业漫画对话框与爆发框素材站，含手绘墨线、颤抖框、电波框、尖刺呐喊框等。"
+        },
+        {
+          "id": "dddfont",
+          "name": "ドドドFONTS (DDD Fonts)",
+          "url": "https://dddfont.com/",
+          "formats": ["SVG", "PNG", "JPG"],
+          "license": "Free Commercial (No Redistribution, max 20/project free tier)",
+          "redistributable": false,
+          "tags": ["拟声词", "SFX", "描き文字", "ドーン", "ゴゴゴ"],
+          "description_zh": "专为漫画打造的手绘风格日文拟声词与特效文字站（ドーン、ゴゴゴ、ガーン等），高表现力矢量与透明 PNG。"
+        }
+      ]
+    },
+    {
+      "id": "booth_doujin_free",
+      "name_zh": "BOOTH 0円黑白本子 / 拟声词 / 效果线精选检索直链",
+      "name_en": "BOOTH Free (0 JPY) Doujinshi Manga Materials",
+      "sources": [
+        {
+          "id": "booth_free_sfx",
+          "name": "BOOTH 0円 漫画手绘拟声词 (描き文字・オノマトペ)",
+          "url": "https://booth.pm/ja/search/%E6%BC%AB%E7%94%BB%20%E6%8F%8F%E3%81%8D%E6%96%87%E5%AD%97%20%E7%B4%A0%E6%9D%90?max_price=0",
+          "formats": ["PNG", "PSD", "CLIP"],
+          "license": "Creator Terms (Mostly Free Personal/Commercial, No Redistribution)",
+          "redistributable": false,
+          "tags": ["本子拟声词", "描き文字", "オノマトペ", "透明PNG", "BOOTH"],
+          "description_zh": "直达 BOOTH 0円免费漫画手绘拟声词筛选页，包含大量同人画师发布的黑白本子/日常向透明 PNG 拟声词试用包与免费包。"
+        },
+        {
+          "id": "booth_free_effect_lines",
+          "name": "BOOTH 0円 漫画效果线 / 集中线 / 海胆闪",
+          "url": "https://booth.pm/ja/search/%E6%BC%AB%E7%94%BB%20%E5%8A%B9%E6%9E%9C%E7%B7%9A%20%E9%9B%86%E4%B8%AD%E7%B7%9A?max_price=0",
+          "formats": ["PNG", "SVG", "CLIP"],
+          "license": "Creator Terms (No Redistribution)",
+          "redistributable": false,
+          "tags": ["集中线", "速度线", "ウニフラッシュ", "黑白本子", "600DPI"],
+          "description_zh": "直达 BOOTH 0円 600DPI 漫画原稿用集中线、流线、海胆闪与爆发背景素材筛选页。"
+        },
+        {
+          "id": "booth_free_screentone",
+          "name": "BOOTH 0円 黑白漫画网点与情绪背景 (トーン)",
+          "url": "https://booth.pm/ja/search/%E6%BC%AB%E7%94%BB%20%E3%83%88%E3%83%BC%E3%83%B3%20%E7%B4%A0%E6%9D%90?max_price=0",
+          "formats": ["PNG", "PSD"],
+          "license": "Creator Terms (No Redistribution)",
+          "redistributable": false,
+          "tags": ["网点", "トーン", "黑白本子", "阴影", "背景"],
+          "description_zh": "直达 BOOTH 0円黑白漫画网点、渐变情绪色调与花瓣闪光网点素材筛选页。"
+        },
+        {
+          "id": "booth_free_bubbles",
+          "name": "BOOTH 0円 漫画对话框与情绪图标 (フキダシ)",
+          "url": "https://booth.pm/ja/search/%E6%BC%AB%E7%94%BB%20%E3%83%95%E3%82%AD%E3%83%80%E3%82%B7%20%E7%B4%A0%E6%9D%90?max_price=0",
+          "formats": ["PNG", "SVG"],
+          "license": "Creator Terms (No Redistribution)",
+          "redistributable": false,
+          "tags": ["对话框", "フキダシ", "气泡", "情绪符号"],
+          "description_zh": "直达 BOOTH 0円手绘漫画对话框、喘息小气泡与情感符号包筛选页。"
+        }
+      ]
+    },
+    {
+      "id": "open_source_cc0_mit",
+      "name_zh": "真正开源 / CC0 / MIT 公共领域漫画素材库（可自由再分发）",
+      "name_en": "Open-Source CC0 / MIT Redistributable Packs",
+      "sources": [
+        {
+          "id": "keimori_screentone_cc0",
+          "name": "Screentone Pack (free, CC0) by keimori-lab",
+          "url": "https://keimori-lab.itch.io/screentone-pack",
+          "formats": ["PNG"],
+          "license": "CC0-1.0",
+          "redistributable": true,
+          "tags": ["CC0", "网点", "600DPI", "1-bit", "无缝平铺", "黑白本子"],
+          "description_zh": "itch.io 上极高质量的 CC0 公共领域 600DPI 1-bit 无缝黑白漫画网点包，含 45° 10%~70% 圆点网、横线网与砂目纹理。"
+        },
+        {
+          "id": "fluentui_emoji",
+          "name": "Microsoft Fluent UI Emoji (Flat & High-Contrast)",
+          "url": "https://github.com/microsoft/fluentui-emoji",
+          "formats": ["SVG", "PNG"],
+          "license": "MIT",
+          "redistributable": true,
+          "tags": ["MIT", "情绪符号", "黑白高对比", "SVG", "青筋", "汗滴", "爱心"],
+          "description_zh": "微软开源 MIT 协议表情矢量库，自带 High-Contrast 纯黑白单色与 Flat 彩色双套 SVG，适合扩充漫画情绪符号。"
+        },
+        {
+          "id": "kenney_particles",
+          "name": "Kenney Particle Pack (CC0)",
+          "url": "https://kenney.nl/assets/particle-pack",
+          "formats": ["PNG"],
+          "license": "CC0-1.0",
+          "redistributable": true,
+          "tags": ["CC0", "闪光", "光斑", "星芒", "粒子"],
+          "description_zh": "Kenney 出品 CC0 公共领域高清粒子与光效透明 PNG 包，极适合叠加日漫闪光、圣光光晕与星星特效。"
+        },
+        {
+          "id": "twemoji",
+          "name": "Twemoji Vector Assets",
+          "url": "https://github.com/twitter/twemoji",
+          "formats": ["SVG", "PNG"],
+          "license": "CC-BY-4.0",
+          "redistributable": true,
+          "tags": ["CC-BY-4.0", "SVG", "情绪符号", "漫画图标"],
+          "description_zh": "Twitter 开源矢量符号集（无 ShareAlike 限制），含完整漫画情绪图标（青筋 1f4a2、汗滴 1f4a6、闪光 2728、爱心 1f496 等）。"
+        },
+        {
+          "id": "openmoji",
+          "name": "OpenMoji (Black & Color Line Art)",
+          "url": "https://github.com/hfg-gmuend/openmoji",
+          "formats": ["SVG", "PNG"],
+          "license": "CC-BY-SA-4.0",
+          "redistributable": true,
+          "tags": ["CC-BY-SA-4.0", "黑白线稿", "SVG", "情绪图标"],
+          "description_zh": "同时提供纯黑白线稿 (black/svg) 与彩色版矢量符号，黑白线稿非常适合黑白漫画风格（注意修改衍生需遵循 SA 条款）。"
+        },
+        {
+          "id": "wikimedia_speech_balloons",
+          "name": "Wikimedia Commons - SVG Speech Balloons",
+          "url": "https://commons.wikimedia.org/wiki/Category:Speech_balloons",
+          "formats": ["SVG"],
+          "license": "CC0 / Public Domain / CC-BY-SA (per file)",
+          "redistributable": true,
+          "tags": ["公共领域", "SVG", "对话框", "漫画气泡"],
+          "description_zh": "维基共享资源矢量漫画对话框分类，下载前按单文件许可标注筛选 CC0/PD 条目即可自由商用。"
+        },
+        {
+          "id": "google_fonts_jp_manga",
+          "name": "Google Fonts SIL OFL 日漫拟声词字体库",
+          "url": "https://fonts.google.com/?subset=japanese",
+          "formats": ["TTF", "OTF"],
+          "license": "SIL-OFL-1.1",
+          "redistributable": true,
+          "tags": ["OFL", "日文字体", "拟声词", "Dela Gothic", "Reggae One", "Mochiy Pop", "Yuji Boku"],
+          "description_zh": "精选 SIL OFL 1.1 免费商用日漫风格字体（Dela Gothic One / Reggae One / Mochiy Pop One / Yuji Boku / Potta One / Hachi Maru Pop），WOF 内置拟声词均基于此类开源字体渲染。"
+        }
+      ]
+    }
+  ]
+}

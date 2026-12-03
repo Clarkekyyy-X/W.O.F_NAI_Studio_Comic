@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:nai_launcher/presentation/widgets/common/studio_icons.dart';
+import 'package:nai_launcher/presentation/wiring/comic/comic_workspace_page.dart';
 
 import '../../core/utils/localization_extension.dart';
 import '../../core/shortcuts/default_shortcuts.dart';
@@ -61,6 +62,9 @@ final _promptBlockLibraryKey = GlobalKey<NavigatorState>(
 );
 final _styleExploreKey = GlobalKey<NavigatorState>(debugLabel: 'styleExplore');
 final _tagWikiKey = GlobalKey<NavigatorState>(debugLabel: 'tagWiki');
+final _comicWorkspaceKey = GlobalKey<NavigatorState>(
+  debugLabel: 'comicWorkspace',
+);
 
 /// 路由路径常量
 class PromptBlockLibraryLocation {
@@ -86,6 +90,7 @@ class AppRoutes {
   static const String promptBlockLibrary = '/prompt-block-library';
   static const String styleExplore = '/style-explore';
   static const String tagWiki = '/tag-wiki';
+  static const String comicWorkspace = '/comic-workspace';
 }
 
 String? appAuthRedirect({
@@ -390,6 +395,19 @@ GoRouter appRouter(Ref ref) {
               ),
             ],
           ),
+
+          // Branch 10: 漫画工作台 - 保活，维持分镜编辑、缩放与工程状态。
+          StatefulShellBranch(
+            navigatorKey: _comicWorkspaceKey,
+            routes: [
+              GoRoute(
+                path: AppRoutes.comicWorkspace,
+                name: 'comicWorkspace',
+                builder: (context, state) =>
+                    const WindowChromePage(child: ComicWorkspacePage()),
+              ),
+            ],
+          ),
         ],
       ),
     ],
@@ -492,6 +510,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       AppBranch.preciseRefLibrary,
       AppBranch.promptBlockLibrary,
       AppBranch.tagWiki,
+      AppBranch.comicWorkspace,
     };
     final contentStack = IndexedStack(
       index: currentIndex,
