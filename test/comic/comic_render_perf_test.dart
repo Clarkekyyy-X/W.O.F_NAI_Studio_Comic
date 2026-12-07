@@ -418,5 +418,210 @@ void main() {
         expect(errors, isEmpty);
       },
     );
+
+    test('7. 文字 Picture 缓存键未量化：79.9px 与 80.1px 竖排列容量边界绝不碰撞', () {
+      ComicPageRenderEngine.clearTextRenderCache();
+      ComicPageRenderEngine.resetDebugMetrics();
+
+      const verticalText = ComicElement(
+        id: 'vert_boundary',
+        kind: ComicElementKind.text,
+        layerId: 'dialogue',
+        x: 100,
+        y: 100,
+        width: 120,
+        height: 80,
+        text: '一二三四五六',
+        fontSize: 20.0,
+        writingMode: ComicWritingMode.verticalRl,
+      );
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      // 79.9 / 20 = 3 行，80.1 / 20 = 4 行；取消 0.5px 量化后必须各自独立缓存
+      ComicPageRenderEngine.paintComicText(
+        canvas,
+        verticalText,
+        const Rect.fromLTWH(0, 0, 120.0, 79.9),
+      );
+      ComicPageRenderEngine.paintComicText(
+        canvas,
+        verticalText,
+        const Rect.fromLTWH(0, 0, 120.0, 80.1),
+      );
+      final pic = recorder.endRecording();
+      pic.dispose();
+
+      expect(ComicPageRenderEngine.debugTextCacheMisses, 2);
+      expect(ComicPageRenderEngine.debugTextCacheHits, 0);
+      expect(ComicPageRenderEngine.debugTextCacheSize, 2);
+    });
+
+    test('8. 字体热加载清理文字缓存递增版本号，驱动 ComicPagePainter.shouldRepaint 立即重绘', () {
+      final page = _buildBenchmarkPage();
+      final v0 = ComicPageRenderEngine.textRenderCacheVersion;
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      ComicPageRenderEngine.paintComicText(
+        canvas,
+        page.elements.first,
+        const Rect.fromLTWH(0, 0, 220, 140),
+      );
+      recorder.endRecording().dispose();
+      expect(ComicPageRenderEngine.debugTextCacheSize, greaterThanOrEqualTo(1));
+
+      ComicPageRenderEngine.clearTextRenderCache();
+      final v1 = ComicPageRenderEngine.textRenderCacheVersion;
+      expect(v1, greaterThan(v0));
+      expect(ComicPageRenderEngine.debugTextCacheSize, 0);
+
+      final pOld = ComicPagePainter(
+        page: page,
+        decodedImages: const {},
+        textCacheVersion: v0,
+      );
+      final pNew = ComicPagePainter(
+        page: page,
+        decodedImages: const {},
+        textCacheVersion: v1,
+      );
+      expect(pNew.shouldRepaint(pOld), isTrue);
+    });
+
+    testWidgets(
+      '9. 拖拽底层分镜且上方存在重叠气泡时禁止提升至 Layer 0.5（绝不遮挡上层气泡）',
+      (tester) async {
+        await setDesktopViewport(tester);
+        final errors = captureFlutterErrors();
+        final page = _buildBenchmarkPage();
+        final topPanel = page.panels.first;
+        // 确保气泡与 topPanel 重叠（放在 topPanel 中心附近）
+        final panelBox = Rect.fromPoints(
+          topPanel.points.first,
+          topPanel.points[2],
+        );
+        final overlappingBubble = page.elements.first.copyWith(
+          x: panelBox.left + 20,
+          y: panelBox.top + 20,
+          width: 140,
+          height: 100,
+        );
+        final pageWithOverlap = page.copyWith(elements: [overlappingBubble]);
+        final cameraNotifier = ValueNotifier(
+          const ChannelCamera(offset: Offset.zero, scale: 1.0),
+        );
+        addTearDown(cameraNotifier.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+            home: Scaffold(
+              body: ComicCanvasView(
+                state: ComicCanvasUiState(
+                  page: pageWithOverlap,
+                  pages: [pageWithOverlap],
+                  viewMode: ComicViewMode.pageEdit,
+                  activeTool: ComicTool.select,
+                  activeLayerId: topPanel.layerId,
+                  activePanelId: topPanel.id,
+                  snapEnabled: false,
+                ),
+                callbacks: const ComicCanvasCallbacks(),
+                cameraNotifier: cameraNotifier,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 在分镜内、气泡之外区域按下并拖动底层分镜
+        final cam = cameraNotifier.value;
+        final dragStartPage = Offset(panelBox.right - 25, panelBox.bottom - 25);
+        final dragStartViewport = Offset(
+          dragStartPage.dx * cam.scale + cam.offset.dx,
+          dragStartPage.dy * cam.scale + cam.offset.dy,
+        );
+
+        final gesture = await tester.startGesture(
+          dragStartViewport,
+          kind: PointerDeviceKind.mouse,
+          buttons: kPrimaryMouseButton,
+        );
+        await tester.pump();
+        await gesture.moveBy(const Offset(18, 12));
+        await tester.pump();
+
+        // 因为该分镜上方存在重叠气泡，不得挂载位于最顶层的 Layer 0.5 草稿层
+        expect(
+          find.byKey(const Key('comic-active-draft-boundary')),
+          findsNothing,
+        );
+
+        await gesture.up();
+        await tester.pump();
+        expect(errors, isEmpty);
+      },
+    );
+
+    testWidgets(
+      '10. 总览平移后按住停顿 >120ms 再松手，缩略卡采样质量必须恢复 FilterQuality.medium（不永久卡 low）',
+      (tester) async {
+        await setDesktopViewport(tester);
+        final errors = captureFlutterErrors();
+        final page = _buildBenchmarkPage();
+        final cameraNotifier = ValueNotifier(
+          const ChannelCamera(offset: Offset.zero, scale: 1.0),
+        );
+        addTearDown(cameraNotifier.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+            home: Scaffold(
+              body: ComicCanvasView(
+                state: ComicCanvasUiState(
+                  page: page,
+                  pages: [page],
+                  viewMode: ComicViewMode.overview,
+                  pageIndex: 0,
+                  pageCount: 1,
+                ),
+                callbacks: const ComicCanvasCallbacks(),
+                cameraNotifier: cameraNotifier,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 在空白背景左键拖动画布平移，停顿 180ms（超过 120ms 防抖窗）再松手
+        final gesture = await tester.startGesture(
+          const Offset(40, 450),
+          kind: PointerDeviceKind.mouse,
+          buttons: kPrimaryMouseButton,
+        );
+        await gesture.moveBy(const Offset(60, 30));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
+        await gesture.up();
+        await tester.pump();
+
+        // 此时页面单卡宽远大于 280px，松手后应立刻恢复 FilterQuality.medium
+        final pagePainters = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<ComicPagePainter>()
+            .toList();
+        expect(pagePainters, isNotEmpty);
+        expect(
+          pagePainters.every(
+            (p) => p.imageFilterQuality == FilterQuality.medium,
+          ),
+          isTrue,
+        );
+        expect(errors, isEmpty);
+      },
+    );
   });
 }

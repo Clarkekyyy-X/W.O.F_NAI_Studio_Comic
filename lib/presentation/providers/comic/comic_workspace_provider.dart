@@ -453,43 +453,48 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     });
   }
 
-  /// 立即将当前工程原子落盘（复用 `saveProject` 返回摘要避免二次读盘，并自动补发并发编辑尾随保存）。
+  /// 立即将当前工程原子落盘（写入期间若有尾随编辑则循环刷盘至最新同 ID 快照落盘，
+  /// 确保 `openProject` / `createProject` 等切工程前零尾随编辑丢失）。
   Future<void> saveNow() async {
     _autoSaveTimer?.cancel();
-    final current = state.project;
-    if (current == null) return;
+    if (state.project == null) return;
     if (_savingFuture != null) {
       await _savingFuture;
       if (!state.isDirty) return;
     }
-    final target = state.project;
-    if (target == null) return;
+    if (state.project == null) return;
     if (!state.isSaving) {
       state = state.copyWith(isSaving: true);
     }
     final future = () async {
-      var hasTrailingEdits = false;
       try {
-        final summaries = await _projectRepo.saveProject(target);
-        if (state.project?.id == target.id) {
-          hasTrailingEdits = !identical(state.project, target);
+        while (true) {
+          final target = state.project;
+          if (target == null) {
+            state = state.copyWith(isSaving: false);
+            break;
+          }
+          final summaries = await _projectRepo.saveProject(target);
+          final current = state.project;
+          final sameProject = current?.id == target.id;
+          final hasTrailingEdits = sameProject && !identical(current, target);
+          if (hasTrailingEdits) {
+            state = state.copyWith(projects: summaries);
+            continue;
+          }
           state = state.copyWith(
             projects: summaries,
             isSaving: false,
-            isDirty: hasTrailingEdits,
-            lastSavedAt: DateTime.now(),
+            isDirty: sameProject ? false : state.isDirty,
+            lastSavedAt: sameProject ? DateTime.now() : state.lastSavedAt,
           );
-        } else {
-          state = state.copyWith(projects: summaries, isSaving: false);
+          break;
         }
       } catch (e) {
         AppLogger.e('保存漫画工程失败: $e', 'ComicWorkspace');
         state = state.copyWith(isSaving: false, noticeMessage: '保存失败：$e');
       } finally {
         _savingFuture = null;
-      }
-      if (hasTrailingEdits) {
-        _scheduleAutoSave();
       }
     }();
     _savingFuture = future;
@@ -794,6 +799,12 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
   }
 
   Future<void> deleteProject(String projectId) async {
+    if (state.project?.id == projectId) {
+      _autoSaveTimer?.cancel();
+      if (_savingFuture != null) {
+        await _savingFuture;
+      }
+    }
     await _projectRepo.deleteProject(projectId);
     final summaries = await _projectRepo.listProjects();
     if (state.project?.id == projectId) {
@@ -877,6 +888,8 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     if (target == null) return;
 
     _dragStartPage = null;
+    _dragMutated = false;
+    _resetUndoCoalesce();
     final switchingPage = project.activePageId != target.id;
     final hasValidSelectedPanel =
         !switchingPage &&
@@ -908,6 +921,8 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
   /// 退出分页精编模式回到无限画布多页总览（同时清理未提交的临时拖拽状态）。
   void exitToOverviewMode() {
     _dragStartPage = null;
+    _dragMutated = false;
+    _resetUndoCoalesce();
     if (state.viewMode == ComicViewMode.overview &&
         state.ephemeralPage == null) {
       return;
@@ -1004,6 +1019,8 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     final target = project.pages.where((p) => p.id == pageId).firstOrNull;
     if (target == null) return;
     _dragStartPage = null;
+    _dragMutated = false;
+    _resetUndoCoalesce();
     state = state.copyWith(
       project: project.copyWith(activePageId: target.id),
       activeSection: 0,
@@ -2451,7 +2468,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
               p,
         ],
       ),
-      coalesceKey: 'panel_img:$panelId',
+      coalesceKey: 'panel_img:${page.id}:$panelId',
     );
   }
 
@@ -2610,7 +2627,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     if (!changed) return;
     _commitActivePage(
       page.copyWith(elements: nextElements),
-      coalesceKey: coalesceUndo ? 'el:$elementId' : null,
+      coalesceKey: coalesceUndo ? 'el:${page.id}:$elementId' : null,
     );
   }
 
@@ -2785,7 +2802,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
             l.id == layerId ? l.copyWith(opacity: clamped) : l,
         ],
       ),
-      coalesceKey: 'layer_opacity:$layerId',
+      coalesceKey: 'layer_opacity:${page.id}:$layerId',
     );
   }
 

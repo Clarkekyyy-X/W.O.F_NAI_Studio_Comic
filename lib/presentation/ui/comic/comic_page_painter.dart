@@ -116,6 +116,7 @@ class ComicPagePainter extends CustomPainter {
     required this.page,
     required this.decodedImages,
     this.decodedImagesRevision,
+    this.textCacheVersion = 0,
     this.drawPaperShadow = true,
     this.isDarkTheme = false,
     this.imageFilterQuality = FilterQuality.medium,
@@ -127,6 +128,7 @@ class ComicPagePainter extends CustomPainter {
   final ComicPage page;
   final Map<String, ui.Image> decodedImages;
   final int? decodedImagesRevision;
+  final int textCacheVersion;
   final bool drawPaperShadow;
   final bool isDarkTheme;
   final FilterQuality imageFilterQuality;
@@ -146,8 +148,11 @@ class ComicPagePainter extends CustomPainter {
   static final LinkedHashMap<_PanelBadgeKey, TextPainter> _badgePainterCache =
       LinkedHashMap<_PanelBadgeKey, TextPainter>();
 
-  /// 清理 Painter 侧有界渲染缓存（网点着色器、气泡路径、编号徽章排版缓存）。
+  /// 清理 Painter 侧有界渲染缓存并释放原生 Shader / TextPainter 句柄。
   static void clearRenderCaches() {
+    for (final shader in _tileShaderCache.values) {
+      shader.dispose();
+    }
     _tileShaderCache.clear();
     _bubbleGeomCache.clear();
     for (final tp in _badgePainterCache.values) {
@@ -183,7 +188,7 @@ class ComicPagePainter extends CustomPainter {
     );
     _tileShaderCache[key] = shader;
     while (_tileShaderCache.length > _maxTileShaders) {
-      _tileShaderCache.remove(_tileShaderCache.keys.first);
+      _tileShaderCache.remove(_tileShaderCache.keys.first)?.dispose();
     }
     return shader;
   }
@@ -989,6 +994,7 @@ class ComicPagePainter extends CustomPainter {
   @override
   bool shouldRepaint(ComicPagePainter oldDelegate) {
     if (oldDelegate.page != page ||
+        oldDelegate.textCacheVersion != textCacheVersion ||
         oldDelegate.drawPaperShadow != drawPaperShadow ||
         oldDelegate.isDarkTheme != isDarkTheme ||
         oldDelegate.imageFilterQuality != imageFilterQuality ||

@@ -10,63 +10,63 @@ import 'package:flutter/widgets.dart' show Characters;
 import '../../data/models/comic/comic_models.dart';
 import 'comic_geometry.dart';
 
-/// 漫画排版文字 `ui.Picture` 缓存键（独立于绝对屏幕坐标，拖拽移动元素时 100% 命中缓存）。
+/// 漫画排版文字 `ui.Picture` 缓存键（独立于绝对屏幕坐标，直接使用未量化排版尺寸避免列容量边界碰撞）。
 final class _ComicTextPictureKey {
   const _ComicTextPictureKey({
     required this.jitterSeed,
     required this.text,
     required this.fontFamily,
-    required this.fontSizeQ,
-    required this.lineHeightQ,
+    required this.fontSize,
+    required this.lineHeight,
     required this.fontWeightValue,
     required this.italic,
-    required this.slantDegQ,
-    required this.letterSpacingQ,
-    required this.scaleXQ,
+    required this.slantDeg,
+    required this.letterSpacing,
+    required this.scaleX,
     required this.textAlign,
     required this.writingMode,
     required this.tateChuYoko,
     required this.textColorValue,
     required this.textStrokeColorValue,
-    required this.textStrokeWidthQ,
+    required this.textStrokeWidth,
     required this.glowEnabled,
     required this.glowColorValue,
-    required this.glowBlurRadiusQ,
-    required this.glowOffsetXQ,
-    required this.glowOffsetYQ,
-    required this.jitterAmountQ,
+    required this.glowBlurRadius,
+    required this.glowOffsetX,
+    required this.glowOffsetY,
+    required this.jitterAmount,
     required this.textBgColorValue,
     required this.drawBackground,
-    required this.widthQ,
-    required this.heightQ,
+    required this.width,
+    required this.height,
   });
 
   final int jitterSeed;
   final String text;
   final String fontFamily;
-  final int fontSizeQ;
-  final int lineHeightQ;
+  final double fontSize;
+  final double lineHeight;
   final int fontWeightValue;
   final bool italic;
-  final int slantDegQ;
-  final int letterSpacingQ;
-  final int scaleXQ;
+  final double slantDeg;
+  final double letterSpacing;
+  final double scaleX;
   final TextAlign textAlign;
   final ComicWritingMode writingMode;
   final bool tateChuYoko;
   final int textColorValue;
   final int textStrokeColorValue;
-  final int textStrokeWidthQ;
+  final double textStrokeWidth;
   final bool glowEnabled;
   final int glowColorValue;
-  final int glowBlurRadiusQ;
-  final int glowOffsetXQ;
-  final int glowOffsetYQ;
-  final int jitterAmountQ;
+  final double glowBlurRadius;
+  final double glowOffsetX;
+  final double glowOffsetY;
+  final double jitterAmount;
   final int? textBgColorValue;
   final bool drawBackground;
-  final int widthQ;
-  final int heightQ;
+  final double width;
+  final double height;
 
   @override
   bool operator ==(Object other) =>
@@ -75,58 +75,58 @@ final class _ComicTextPictureKey {
           jitterSeed == other.jitterSeed &&
           text == other.text &&
           fontFamily == other.fontFamily &&
-          fontSizeQ == other.fontSizeQ &&
-          lineHeightQ == other.lineHeightQ &&
+          fontSize == other.fontSize &&
+          lineHeight == other.lineHeight &&
           fontWeightValue == other.fontWeightValue &&
           italic == other.italic &&
-          slantDegQ == other.slantDegQ &&
-          letterSpacingQ == other.letterSpacingQ &&
-          scaleXQ == other.scaleXQ &&
+          slantDeg == other.slantDeg &&
+          letterSpacing == other.letterSpacing &&
+          scaleX == other.scaleX &&
           textAlign == other.textAlign &&
           writingMode == other.writingMode &&
           tateChuYoko == other.tateChuYoko &&
           textColorValue == other.textColorValue &&
           textStrokeColorValue == other.textStrokeColorValue &&
-          textStrokeWidthQ == other.textStrokeWidthQ &&
+          textStrokeWidth == other.textStrokeWidth &&
           glowEnabled == other.glowEnabled &&
           glowColorValue == other.glowColorValue &&
-          glowBlurRadiusQ == other.glowBlurRadiusQ &&
-          glowOffsetXQ == other.glowOffsetXQ &&
-          glowOffsetYQ == other.glowOffsetYQ &&
-          jitterAmountQ == other.jitterAmountQ &&
+          glowBlurRadius == other.glowBlurRadius &&
+          glowOffsetX == other.glowOffsetX &&
+          glowOffsetY == other.glowOffsetY &&
+          jitterAmount == other.jitterAmount &&
           textBgColorValue == other.textBgColorValue &&
           drawBackground == other.drawBackground &&
-          widthQ == other.widthQ &&
-          heightQ == other.heightQ;
+          width == other.width &&
+          height == other.height;
 
   @override
   int get hashCode => Object.hashAll([
     jitterSeed,
     text,
     fontFamily,
-    fontSizeQ,
-    lineHeightQ,
+    fontSize,
+    lineHeight,
     fontWeightValue,
     italic,
-    slantDegQ,
-    letterSpacingQ,
-    scaleXQ,
+    slantDeg,
+    letterSpacing,
+    scaleX,
     textAlign,
     writingMode,
     tateChuYoko,
     textColorValue,
     textStrokeColorValue,
-    textStrokeWidthQ,
+    textStrokeWidth,
     glowEnabled,
     glowColorValue,
-    glowBlurRadiusQ,
-    glowOffsetXQ,
-    glowOffsetYQ,
-    jitterAmountQ,
+    glowBlurRadius,
+    glowOffsetX,
+    glowOffsetY,
+    jitterAmount,
     textBgColorValue,
     drawBackground,
-    widthQ,
-    heightQ,
+    width,
+    height,
   ]);
 }
 
@@ -574,9 +574,13 @@ abstract final class ComicPageRenderEngine {
   static const int _maxTextPictureEntries = 192;
   static final LinkedHashMap<_ComicTextPictureKey, ui.Picture>
   _textPictureCache = LinkedHashMap<_ComicTextPictureKey, ui.Picture>();
+  static int _textRenderCacheVersion = 0;
 
   static int _debugTextCacheHits = 0;
   static int _debugTextCacheMisses = 0;
+
+  /// 文字渲染缓存版本号（每次调用 [clearTextRenderCache] 单调递增，供画布感知字体热加载并重绘）。
+  static int get textRenderCacheVersion => _textRenderCacheVersion;
 
   @visibleForTesting
   static int get debugTextCacheHits => _debugTextCacheHits;
@@ -587,12 +591,13 @@ abstract final class ComicPageRenderEngine {
   @visibleForTesting
   static int get debugTextCacheSize => _textPictureCache.length;
 
-  /// 清空文字渲染 `ui.Picture` 缓存并释放原生资源。
+  /// 清空文字渲染 `ui.Picture` 缓存、释放原生资源并递增版本号（供字体热加载与工作台销毁调用）。
   static void clearTextRenderCache() {
     for (final pic in _textPictureCache.values) {
       pic.dispose();
     }
     _textPictureCache.clear();
+    _textRenderCacheVersion++;
   }
 
   @visibleForTesting
@@ -629,29 +634,29 @@ abstract final class ComicPageRenderEngine {
       jitterSeed: element.jitterAmount > 0.001 ? element.id.hashCode : 0,
       text: element.text,
       fontFamily: element.fontFamily,
-      fontSizeQ: (element.fontSize * 10).round(),
-      lineHeightQ: (element.lineHeight * 100).round(),
+      fontSize: element.fontSize,
+      lineHeight: element.lineHeight,
       fontWeightValue: element.fontWeightValue,
       italic: element.italic,
-      slantDegQ: (element.slantDeg * 10).round(),
-      letterSpacingQ: (element.letterSpacing * 10).round(),
-      scaleXQ: (element.scaleX * 100).round(),
+      slantDeg: element.slantDeg,
+      letterSpacing: element.letterSpacing,
+      scaleX: element.scaleX,
       textAlign: element.textAlign,
       writingMode: element.writingMode,
       tateChuYoko: element.tateChuYoko,
       textColorValue: element.textColorValue,
       textStrokeColorValue: element.textStrokeColorValue,
-      textStrokeWidthQ: (element.textStrokeWidth * 10).round(),
+      textStrokeWidth: element.textStrokeWidth,
       glowEnabled: element.glowEnabled,
       glowColorValue: element.glowColorValue,
-      glowBlurRadiusQ: (element.glowBlurRadius * 10).round(),
-      glowOffsetXQ: (element.glowOffsetX * 10).round(),
-      glowOffsetYQ: (element.glowOffsetY * 10).round(),
-      jitterAmountQ: (element.jitterAmount * 10).round(),
+      glowBlurRadius: element.glowBlurRadius,
+      glowOffsetX: element.glowOffsetX,
+      glowOffsetY: element.glowOffsetY,
+      jitterAmount: element.jitterAmount,
       textBgColorValue: drawBackground ? element.textBgColorValue : null,
       drawBackground: drawBackground,
-      widthQ: (avail.width * 2).round(),
-      heightQ: (avail.height * 2).round(),
+      width: avail.width,
+      height: avail.height,
     );
 
     final cached = _textPictureCache.remove(key);

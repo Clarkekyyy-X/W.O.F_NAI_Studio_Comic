@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/comic/comic_geometry.dart';
+import '../../../core/comic/comic_page_render_engine.dart';
 import '../../../core/comic/comic_resolution.dart';
 import '../../../core/comic/comic_templates.dart';
 import '../../../core/constants/storage_keys.dart';
@@ -219,6 +220,8 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
     _rightPreview.dispose();
     _cameraNotifier.dispose();
     _imageCache.dispose();
+    ComicPagePainter.clearRenderCaches();
+    ComicPageRenderEngine.clearTextRenderCache();
     super.dispose();
   }
 
@@ -862,12 +865,14 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
         );
       },
       onApplyTemplate: (tpl) {
-        if (ws.isOverviewMode) {
+        final liveWs = ref.read(comicWorkspaceProvider);
+        final livePage = liveWs.displayPage ?? page;
+        if (liveWs.isOverviewMode) {
           wsNotifier.addPageFromTemplate(tpl);
-        } else if (page.panels.any(
+        } else if (livePage.panels.any(
           (p) => p.hasImage || p.genConfig.hasConfiguredTask,
         )) {
-          wsNotifier.replacePageWithTemplate(page.id, tpl);
+          wsNotifier.replacePageWithTemplate(livePage.id, tpl);
         } else {
           wsNotifier.applyTemplate(tpl);
         }
@@ -938,6 +943,8 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
         if (sel == null || sel.kind != ComicElementKind.sticker) {
           return;
         }
+        final isDiscreteToggle =
+            blendMode != null || tileable != null || clearTint;
         wsNotifier.updateElement(
           sel.id,
           (cur) => cur.copyWith(
@@ -946,6 +953,7 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
             blendMode: blendMode,
             tileable: tileable,
           ),
+          coalesceUndo: !isDiscreteToggle,
         );
       },
       // Tab 4: 页面 & 工程
@@ -958,7 +966,7 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
       onDeleteProject: (id) =>
           _run(() => wsNotifier.deleteProject(id)),
       onSelectPage: (pageId) {
-        if (ws.isOverviewMode) {
+        if (ref.read(comicWorkspaceProvider).isOverviewMode) {
           wsNotifier.enterPageEditMode(pageId);
         } else {
           wsNotifier.selectPage(pageId);
@@ -1129,7 +1137,27 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
       wsNotifier.updateEphemeralPage(replaceIn(currentPage));
       wsNotifier.commitPageDrag();
     } else {
-      wsNotifier.updateElement(element.id, (_) => element);
+      final prev = currentPage.elements
+          .where((e) => e.id == element.id)
+          .firstOrNull;
+      final isDiscreteChange =
+          prev != null &&
+          (prev.flipX != element.flipX ||
+              prev.flipY != element.flipY ||
+              prev.writingMode != element.writingMode ||
+              prev.tateChuYoko != element.tateChuYoko ||
+              prev.italic != element.italic ||
+              prev.bold != element.bold ||
+              prev.glowEnabled != element.glowEnabled ||
+              prev.fontFamily != element.fontFamily ||
+              prev.bubble?.preset != element.bubble?.preset ||
+              prev.blendMode != element.blendMode ||
+              prev.tileable != element.tileable);
+      wsNotifier.updateElement(
+        element.id,
+        (_) => element,
+        coalesceUndo: !isDiscreteChange,
+      );
     }
   }
 
@@ -1933,6 +1961,7 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
               project: s.project,
               page: s.displayPage,
               projects: s.projects,
+              viewMode: s.viewMode,
               selectedPanelId: s.selectedPanelId,
               selectedElementId: s.selectedElementId,
               activeLayerId: s.activeLayerId,

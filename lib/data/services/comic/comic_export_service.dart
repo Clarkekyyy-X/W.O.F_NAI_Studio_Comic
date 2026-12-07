@@ -56,6 +56,7 @@ class ComicExportService {
     String projectId,
     ComicPage page, {
     Map<String, ui.Image>? sharedStickerCache,
+    Set<String>? cacheableStickerKeys,
     String? resolvedUserStickerRoot,
   }) async {
     final panelMap = <String, ui.Image>{};
@@ -110,7 +111,11 @@ class ComicExportService {
         final img = await _decodeBytes(bytes);
         if (img != null) {
           elementMap[path] = img;
-          if (sharedStickerCache != null) {
+          final shouldCache =
+              sharedStickerCache != null &&
+              (cacheableStickerKeys == null ||
+                  cacheableStickerKeys.contains(cacheKey));
+          if (shouldCache) {
             sharedStickerCache[cacheKey] = img;
           } else {
             owned.add(img);
@@ -128,12 +133,14 @@ class ComicExportService {
     ComicPage page, {
     double scale = 1.0,
     Map<String, ui.Image>? sharedStickerCache,
+    Set<String>? cacheableStickerKeys,
     String? resolvedUserStickerRoot,
   }) async {
     final loaded = await _loadPageImages(
       projectId,
       page,
       sharedStickerCache: sharedStickerCache,
+      cacheableStickerKeys: cacheableStickerKeys,
       resolvedUserStickerRoot: resolvedUserStickerRoot,
     );
     try {
@@ -177,6 +184,7 @@ class ComicExportService {
     ComicPage page, {
     double scale = 1.0,
     Map<String, ui.Image>? sharedStickerCache,
+    Set<String>? cacheableStickerKeys,
     String? resolvedUserStickerRoot,
   }) async {
     final shouldSplit =
@@ -190,6 +198,7 @@ class ComicExportService {
           page,
           scale: scale,
           sharedStickerCache: sharedStickerCache,
+          cacheableStickerKeys: cacheableStickerKeys,
           resolvedUserStickerRoot: resolvedUserStickerRoot,
         ),
       ];
@@ -199,6 +208,7 @@ class ComicExportService {
       projectId,
       page,
       sharedStickerCache: sharedStickerCache,
+      cacheableStickerKeys: cacheableStickerKeys,
       resolvedUserStickerRoot: resolvedUserStickerRoot,
     );
     ui.Picture? fullPicture;
@@ -238,13 +248,20 @@ class ComicExportService {
         );
         sliceCanvas.translate(-offsetX.toDouble(), 0);
         sliceCanvas.drawPicture(fullPicture);
-        final slicePicture = sliceRecorder.endRecording();
-        final image = await slicePicture.toImage(w, fullH);
-        slicePicture.dispose();
-        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-        image.dispose();
-        if (byteData != null) {
-          results.add(byteData.buffer.asUint8List());
+        ui.Picture? slicePicture;
+        ui.Image? image;
+        try {
+          slicePicture = sliceRecorder.endRecording();
+          image = await slicePicture.toImage(w, fullH);
+          final byteData = await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          if (byteData != null) {
+            results.add(byteData.buffer.asUint8List());
+          }
+        } finally {
+          image?.dispose();
+          slicePicture?.dispose();
         }
       }
       return results;
@@ -268,6 +285,23 @@ class ComicExportService {
     final orderedPages = [...project.pages]
       ..sort((a, b) => a.order.compareTo(b.order));
     final sharedStickers = <String, ui.Image>{};
+    // 仅跨 >=2 页复用的贴纸才常驻共享缓存，单页独占贴纸随该页即时释放以压低峰值显存。
+    final stickerPageFreq = <String, int>{};
+    for (final page in orderedPages) {
+      final seenOnPage = <String>{};
+      for (final el in page.elements) {
+        final path = el.stickerAssetPath;
+        if (path == null || path.isEmpty) continue;
+        final key = '${el.stickerIsBuiltin ? 'b' : 'u'}:$path';
+        if (seenOnPage.add(key)) {
+          stickerPageFreq[key] = (stickerPageFreq[key] ?? 0) + 1;
+        }
+      }
+    }
+    final cacheableStickerKeys = <String>{
+      for (final entry in stickerPageFreq.entries)
+        if (entry.value >= 2) entry.key,
+    };
     final userStickerRoot = await _userStickerRootResolver();
     var fileNumber = 1;
 
@@ -279,6 +313,7 @@ class ComicExportService {
           page,
           scale: scale,
           sharedStickerCache: sharedStickers,
+          cacheableStickerKeys: cacheableStickerKeys,
           resolvedUserStickerRoot: userStickerRoot,
         );
         for (final png in pngs) {

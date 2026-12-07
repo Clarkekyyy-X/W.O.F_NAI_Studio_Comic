@@ -6,6 +6,7 @@ import 'dart:ui' show FontWeight;
 import 'package:flutter/services.dart' show AssetBundle, FontLoader, rootBundle;
 import 'package:path/path.dart' as p;
 
+import '../../../core/comic/comic_page_render_engine.dart';
 import '../../../core/utils/app_logger.dart';
 import '../../../core/utils/app_support_directory.dart';
 import '../../../core/utils/file_explorer_utils.dart';
@@ -526,6 +527,7 @@ class ComicFontRepository {
     final dir = await ensureCustomFontsDir();
     final rootPath = dir.path;
     final results = <ComicFontOption>[];
+    var registeredAnyNew = false;
 
     await for (final entity in dir.list(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
@@ -550,6 +552,7 @@ class ComicFontRepository {
             ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
           await loader.load();
           _registeredCustomFontMtimes[entity.path] = mtime;
+          registeredAnyNew = true;
         }
 
         final relPosix = parts.join('/');
@@ -573,6 +576,11 @@ class ComicFontRepository {
           'ComicFontRepository',
         );
       }
+    }
+
+    if (registeredAnyNew) {
+      // 清空文字离屏 Picture 缓存并递增版本，避免画布与导出继续复用注册前的回退字形。
+      ComicPageRenderEngine.clearTextRenderCache();
     }
 
     results.sort(

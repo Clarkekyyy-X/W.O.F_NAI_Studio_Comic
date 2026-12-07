@@ -46,13 +46,20 @@ class ComicDecodedImageCache {
   final ValueNotifier<int> _revisionNotifier = ValueNotifier<int>(0);
 
   Map<String, ui.Image> _snapshot = const <String, ui.Image>{};
+  bool _snapshotDirty = false;
   int _revision = 0;
   bool _notifyScheduled = false;
   String? _userStickersRoot;
   bool _disposed = false;
 
-  /// 当前只读快照：仅当缓存条目发生实质变化时替换为新不可变 Map 实例。
-  Map<String, ui.Image> get snapshot => _snapshot;
+  /// 当前只读快照：惰性物化，仅在条目变更后的首次读取重建不可变 Map 实例（消除批量入库 O(N²) 复制）。
+  Map<String, ui.Image> get snapshot {
+    if (_snapshotDirty) {
+      _snapshot = Map<String, ui.Image>.unmodifiable(_entries);
+      _snapshotDirty = false;
+    }
+    return _snapshot;
+  }
 
   /// 缓存内容单调递增版本号（每次新增、替换、淘汰或清空后 +1），供 Painter O(1) 比对。
   int get revision => _revision;
@@ -243,7 +250,7 @@ class ComicDecodedImageCache {
   }
 
   void _commitSnapshotAndScheduleNotify() {
-    _snapshot = Map<String, ui.Image>.unmodifiable(_entries);
+    _snapshotDirty = true;
     _revision++;
     if (_notifyScheduled) return;
     _notifyScheduled = true;
@@ -273,6 +280,7 @@ class ComicDecodedImageCache {
     _inFlight.clear();
     _failedKeys.clear();
     _snapshot = const <String, ui.Image>{};
+    _snapshotDirty = false;
     _revisionNotifier.dispose();
   }
 }

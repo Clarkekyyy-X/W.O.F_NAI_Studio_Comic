@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/comic/comic_geometry.dart';
 import '../../../core/comic/comic_overview_layout.dart';
+import '../../../core/comic/comic_page_render_engine.dart';
 import '../../../core/comic/comic_templates.dart';
 import '../../../data/models/comic/comic_models.dart';
 import '../../../data/services/comic/comic_font_repository.dart';
@@ -361,6 +362,7 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
         cachedPages != null &&
         _cachedLayoutColumns == cols &&
         _sameOverviewLayoutInputs(cachedPages, pages)) {
+      _cachedLayoutPages = pages;
       return cached;
     }
     final next = computeComicOverviewLayout(pages, columnsPerRow: cols);
@@ -899,9 +901,19 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     return KeyEventResult.ignored;
   }
 
+  void _finishPanInteraction() {
+    _cameraIdleTimer?.cancel();
+    _cameraIdleTimer = null;
+    if (_isCameraInteracting) {
+      _isCameraInteracting = false;
+      _bumpCameraTick();
+    }
+  }
+
   void _cancelAllInteractions() {
     _overviewLongPressTimer?.cancel();
     _overviewLongPressTimer = null;
+    final wasPan = _dragKind == _DragKind.pan;
     if (!mounted) return;
     setState(() {
       _dragKind = _DragKind.none;
@@ -924,6 +936,9 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
       _draggingOverviewWorldTopLeft = null;
       _overviewDropResult = null;
     });
+    if (wasPan) {
+      _finishPanInteraction();
+    }
   }
 
   // ───────────────────────── 指针交互状态机（总览 + 精编） ─────────────────────────
@@ -1266,6 +1281,7 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
 
     if (_dragKind == _DragKind.pan) {
       setState(() => _dragKind = _DragKind.none);
+      _finishPanInteraction();
     }
   }
 
@@ -1656,7 +1672,6 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
         final delta = pagePt - _dragStartPage;
         final updated = origin.copyWith(imageOffset: origin.imageOffset + delta);
         setState(() => _draftPanel = updated);
-        widget.callbacks.onPanelUpdated?.call(updated, commit: false);
         return;
 
       case _DragKind.movePanel:
@@ -2379,6 +2394,85 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     };
   }
 
+  Rect _elementWorldAabb(ComicElement el) {
+    final m = comicElementMatrix(el);
+    final p0 = MatrixUtils.transformPoint(m, Offset.zero);
+    final p1 = MatrixUtils.transformPoint(m, Offset(el.width, 0));
+    final p2 = MatrixUtils.transformPoint(m, Offset(el.width, el.height));
+    final p3 = MatrixUtils.transformPoint(m, Offset(0, el.height));
+    final minX = math.min(math.min(p0.dx, p1.dx), math.min(p2.dx, p3.dx));
+    final minY = math.min(math.min(p0.dy, p1.dy), math.min(p2.dy, p3.dy));
+    final maxX = math.max(math.max(p0.dx, p1.dx), math.max(p2.dx, p3.dx));
+    final maxY = math.max(math.max(p0.dy, p1.dy), math.max(p2.dy, p3.dy));
+    final pad = el.featherPx + el.textStrokeWidth + 4.0;
+    return Rect.fromLTRB(minX - pad, minY - pad, maxX + pad, maxY + pad);
+  }
+
+  Rect _renderItemWorldBounds(ComicRenderItem item) {
+    switch (item) {
+      case ComicPanelRenderItem(:final panel):
+        return panelBounds(panel.points).inflate(panel.borderWidth + 2.0);
+      case ComicElementRenderItem(:final element):
+        return _elementWorldAabb(element);
+      case ComicStrokeRenderItem(:final stroke):
+        if (stroke.points.isEmpty) return Rect.zero;
+        var minX = stroke.points.first.dx;
+        var minY = stroke.points.first.dy;
+        var maxX = minX;
+        var maxY = minY;
+        for (final pt in stroke.points) {
+          if (pt.dx < minX) minX = pt.dx;
+          if (pt.dy < minY) minY = pt.dy;
+          if (pt.dx > maxX) maxX = pt.dx;
+          if (pt.dy > maxY) maxY = pt.dy;
+        }
+        return Rect.fromLTRB(minX, minY, maxX, maxY).inflate(
+          stroke.strokeWidth / 2.0 + 2.0,
+        );
+    }
+  }
+
+  /// 仅当当前拖拽对象上方不存在任何与其重叠的可见绘制项时，才启用独立顶层草稿层（Layer 0.5）；
+  /// 否则回退到 Layer 0 按真实 z-order 有序绘制，避免拖底层分镜时遮挡上层气泡/贴纸/叠格。
+  bool _canIsolateDraftInTopLayer(ComicPage committedPage) {
+    final draftPanel = _draftPanel;
+    final draftElement = _draftElement;
+    if (draftPanel == null && draftElement == null) return false;
+
+    final items = comicRenderItems(committedPage);
+    var targetIdx = -1;
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      if (draftPanel != null &&
+          item is ComicPanelRenderItem &&
+          item.panel.id == draftPanel.id) {
+        targetIdx = i;
+        break;
+      }
+      if (draftElement != null &&
+          item is ComicElementRenderItem &&
+          item.element.id == draftElement.id) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx < 0) return false;
+    if (targetIdx == items.length - 1) return true;
+
+    final draftBounds = draftPanel != null
+        ? panelBounds(draftPanel.points).inflate(draftPanel.borderWidth + 2.0)
+        : _elementWorldAabb(draftElement!);
+
+    for (var i = targetIdx + 1; i < items.length; i++) {
+      final upper = items[i];
+      if (upper.layer.opacity <= 0) continue;
+      if (_renderItemWorldBounds(upper).overlaps(draftBounds)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     widget.onChromeBuild?.call();
@@ -2395,13 +2489,16 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
         widget.state.channelBackdropActive ||
         ChannelHostBackdropScope.activeOf(context);
     final guideExpanded = _localGuideExpanded ?? widget.state.showGuideCard;
+    final textCacheVersion = ComicPageRenderEngine.textRenderCacheVersion;
 
     // 静态 Layer 0（预构建在相机 ValueListenableBuilder 之外，通过 child 参数透传）：
-    // 平移/缩放/悬停/切割/画笔/按住 Tab 以及单对象拖拽期间保持同一 RepaintBoundary 纹理，0 次重绘！
-    final excludedPanels = _draftPanel != null
+    // 仅当被拖拽对象上方无重叠可见项时剥离到 Layer 0.5（确保 0 遮挡上层气泡/贴纸）；
+    // 否则 Layer 0 按真实 z-order 绘制 _effectivePage。
+    final isolateDraft = !_isOverview && _canIsolateDraftInTopLayer(committedPage);
+    final excludedPanels = (isolateDraft && _draftPanel != null)
         ? <String>{_draftPanel!.id}
         : const <String>{};
-    final excludedElements = _draftElement != null
+    final excludedElements = (isolateDraft && _draftElement != null)
         ? <String>{_draftElement!.id}
         : const <String>{};
     final staticPageBoundary = !_isOverview
@@ -2409,12 +2506,17 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
             key: const Key('comic-static-page-boundary'),
             child: CustomPaint(
               painter: ComicPagePainter(
-                page: committedPage,
+                page: isolateDraft ? committedPage : page,
                 decodedImages: widget.state.decodedImages,
                 decodedImagesRevision: widget.state.decodedImagesRevision,
+                textCacheVersion: textCacheVersion,
                 drawPaperShadow: true,
                 isDarkTheme: c.dark,
-                imageFilterQuality: FilterQuality.medium,
+                imageFilterQuality:
+                    (!isolateDraft &&
+                            (_draftPanel != null || _draftElement != null))
+                        ? FilterQuality.low
+                        : FilterQuality.medium,
                 excludedPanelIds: excludedPanels,
                 excludedElementIds: excludedElements,
                 onPaintCallback: widget.onStaticPagePaint,
@@ -2629,6 +2731,7 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
                                       layout: layout,
                                       page: page,
                                       staticPageChild: cachedStaticPage,
+                                      isolateDraft: isolateDraft,
                                     ),
 
                                   // 拖入贴纸高亮边界
@@ -3409,6 +3512,8 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
                       page: page,
                       decodedImages: widget.state.decodedImages,
                       decodedImagesRevision: widget.state.decodedImagesRevision,
+                      textCacheVersion:
+                          ComicPageRenderEngine.textRenderCacheVersion,
                       drawPaperShadow: !isDraggingLift,
                       isDarkTheme: c.dark,
                       imageFilterQuality:
@@ -3467,6 +3572,7 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     required ComicOverviewLayout layout,
     required ComicPage page,
     required Widget staticPageChild,
+    required bool isolateDraft,
   }) {
     final origin = _activePageOrigin(layout);
     final tx = origin.dx * _scale + _pan.dx;
@@ -3476,7 +3582,8 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     final screenW = pageW * _scale;
     final screenH = pageH * _scale;
 
-    final hasActiveDraft = _draftPanel != null || _draftElement != null;
+    final hasActiveDraft =
+        isolateDraft && (_draftPanel != null || _draftElement != null);
     double draftLayerOpacity = 1.0;
     if (hasActiveDraft) {
       final draftLayerId = _draftPanel?.layerId ?? _draftElement?.layerId;

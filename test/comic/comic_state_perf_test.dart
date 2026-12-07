@@ -326,6 +326,133 @@ void main() {
       subTpl.close();
       subSave.close();
     });
+
+    test('[P0 回归] saveNow 写入期间的尾随编辑在 openProject 切换工程前必须落盘不丢失', () async {
+      final notifier = container.read(comicWorkspaceProvider.notifier);
+      final projectAId = container.read(comicWorkspaceProvider).project!.id;
+      await notifier.createProject(title: '工程 B');
+      final projectBId = container.read(comicWorkspaceProvider).project!.id;
+
+      await notifier.openProject(projectAId);
+      notifier.addSpeechBubble(ComicSpeechBubblePreset.speech, text: '先写入气泡');
+      // 发起保存但不等待，模拟落盘途中又发生尾随编辑，随即切换至工程 B
+      final inFlightSave = notifier.saveNow();
+      notifier.addSpeechBubble(ComicSpeechBubblePreset.speech, text: '尾随气泡绝不丢失');
+      await notifier.openProject(projectBId);
+      await inFlightSave;
+
+      expect(container.read(comicWorkspaceProvider).project!.id, projectBId);
+
+      // 冷读磁盘验证工程 A 完整包含尾随编辑
+      final coldRepo = ComicProjectRepository(
+        rootPathResolver: () async => '${tempDir.path}/projects',
+      );
+      final reloadedA = await coldRepo.loadProject(projectAId);
+      expect(reloadedA, isNotNull);
+      final texts = reloadedA!.pages.first.elements.map((e) => e.text).toList();
+      expect(texts, containsAll(['先写入气泡', '尾随气泡绝不丢失']));
+    });
+
+    test('[P1 回归] 跨页同名图层透明度与离散翻转操作不得跨页/跨动作错误合并 Undo', () {
+      final notifier = container.read(comicWorkspaceProvider.notifier);
+      final page1Id = container.read(comicWorkspaceProvider).activePage!.id;
+      notifier.addPage();
+      final page2Id = container.read(comicWorkspaceProvider).activePage!.id;
+      notifier.selectPage(page1Id);
+
+      final undoStart = notifier.undoHistoryLength;
+      // 450ms 窗口内：第 1 页调 panels 层透明度 -> 立即切第 2 页调同名 panels 层透明度
+      notifier.setLayerOpacity('panels', 0.6);
+      notifier.selectPage(page2Id);
+      notifier.setLayerOpacity('panels', 0.4);
+      expect(notifier.undoHistoryLength, equals(undoStart + 2));
+
+      // 单次 Undo 仅回滚第 2 页，第 1 页保持 0.6
+      notifier.undo();
+      final pages = container.read(comicWorkspaceProvider).project!.pages;
+      final p1Opacity = pages
+          .firstWhere((p) => p.id == page1Id)
+          .layers
+          .firstWhere((l) => l.id == 'panels')
+          .opacity;
+      final p2Opacity = pages
+          .firstWhere((p) => p.id == page2Id)
+          .layers
+          .firstWhere((l) => l.id == 'panels')
+          .opacity;
+      expect(p1Opacity, closeTo(0.6, 1e-6));
+      expect(p2Opacity, closeTo(1.0, 1e-6));
+
+      // 连续两次离散操作（coalesceUndo: false，如水平翻转+垂直翻转）应独立入栈
+      final bubble = notifier.addSpeechBubble(
+        ComicSpeechBubblePreset.speech,
+        text: '翻转测试',
+      )!;
+      final beforeFlips = notifier.undoHistoryLength;
+      notifier.updateElement(
+        bubble.id,
+        (el) => el.copyWith(flipX: true),
+        coalesceUndo: false,
+      );
+      notifier.updateElement(
+        bubble.id,
+        (el) => el.copyWith(flipY: true),
+        coalesceUndo: false,
+      );
+      expect(notifier.undoHistoryLength, equals(beforeFlips + 2));
+    });
+  });
+
+  group('2b. [P1 回归] 后台 Isolate 保存与 deleteProject 并发竞态防复活', () {
+    test('重工程并发 saveProject 与 deleteProject 后目录与索引均不复活', () async {
+      final tempDir = await Directory.systemTemp.createTemp('comic_perf_race_');
+      try {
+        final repo = ComicProjectRepository(
+          rootPathResolver: () async => '${tempDir.path}/projects',
+        );
+        final created = await repo.createProject(title: '待删重工程');
+        final now = DateTime.now();
+        // 构造复杂度 >= 24 以走 Isolate.run 路径
+        final heavyPages = List<ComicPage>.generate(
+          4,
+          (idx) => ComicPage(
+            id: 'hp_$idx',
+            title: '第 ${idx + 1} 页',
+            order: idx,
+            layers: ComicLayer.defaultLayers(),
+            panels: List<ComicPanel>.generate(
+              4,
+              (j) => ComicPanel(
+                id: 'hp_${idx}_$j',
+                points: const [
+                  ui.Offset(10, 10),
+                  ui.Offset(100, 10),
+                  ui.Offset(100, 100),
+                  ui.Offset(10, 100),
+                ],
+              ),
+            ),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        final heavy = created.copyWith(pages: heavyPages, updatedAt: now);
+
+        // 并发发起重保存与删除
+        final saveFuture = repo.saveProject(heavy);
+        final deleteFuture = repo.deleteProject(heavy.id);
+        await Future.wait([saveFuture, deleteFuture]);
+
+        final projectDir = Directory('${tempDir.path}/projects/${heavy.id}');
+        expect(await projectDir.exists(), isFalse);
+        final summaries = await repo.listProjects(forceRefresh: true);
+        expect(summaries.any((s) => s.id == heavy.id), isFalse);
+      } finally {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
   });
 
   group('4. ComicDecodedImageCache 稳定快照引用、版本号与微任务合批', () {

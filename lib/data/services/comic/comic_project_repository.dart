@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -37,6 +38,33 @@ class ComicProjectRepository {
   bool _rootPrepared = false;
   final Set<String> _preparedProjectDirs = <String>{};
   List<ComicProjectSummary>? _cachedSummaries;
+  final Map<String, Future<void>> _projectOpChains = <String, Future<void>>{};
+  final Set<String> _deletedProjectIds = <String>{};
+
+  Future<T> _serializeProjectOp<T>(
+    String projectId,
+    Future<T> Function() action,
+  ) {
+    final prev = _projectOpChains[projectId];
+    final completer = Completer<void>();
+    final nextChain = completer.future;
+    _projectOpChains[projectId] = nextChain;
+    return () async {
+      if (prev != null) {
+        try {
+          await prev;
+        } catch (_) {}
+      }
+      try {
+        return await action();
+      } finally {
+        completer.complete();
+        if (identical(_projectOpChains[projectId], nextChain)) {
+          _projectOpChains.remove(projectId);
+        }
+      }
+    }();
+  }
 
   /// 性能基准测试专用计数器：统计 `index.json` 磁盘读取次数与 `project.json` 落盘次数。
   @visibleForTesting
@@ -218,6 +246,7 @@ class ComicProjectRepository {
       createdAt: now,
       updatedAt: now,
     );
+    _deletedProjectIds.remove(project.id);
     await saveProject(project);
     return project;
   }
@@ -245,52 +274,70 @@ class ComicProjectRepository {
     return nodes;
   }
 
-  /// 原子保存完整漫画工程并同步更新索引；直接返回最新工程摘要列表避免二次读盘。
+  /// 静态包装避免 `Isolate.run` 闭包隐式捕获 `this`（含 `Future` 链的实例不可跨 Isolate 发送）。
+  static Future<String> _encodeJsonInBackground(Map<String, dynamic> data) =>
+      Isolate.run(() => jsonEncode(data));
+
+  /// 原子保存完整漫画工程并同步更新索引；按 `projectId` 串行化以防与删除竞态，
+  /// 直接返回最新工程摘要列表避免二次读盘。
   Future<List<ComicProjectSummary>> saveProject(
     ComicProject project, {
     String? coverThumbnailPath,
-  }) async {
-    final dir = await projectDir(project.id);
-    await _ensureProjectSubDirs(project.id, dir);
+  }) {
+    return _serializeProjectOp(project.id, () async {
+      if (_deletedProjectIds.contains(project.id)) {
+        return _cachedSummaries ?? await listProjects();
+      }
+      final dir = await projectDir(project.id);
+      await _ensureProjectSubDirs(project.id, dir);
 
-    final jsonMap = project.toJson();
-    final encoded = _estimateProjectComplexity(project) >= 24
-        ? await Isolate.run(() => jsonEncode(jsonMap))
-        : jsonEncode(jsonMap);
+      final jsonMap = project.toJson();
+      final encoded = _estimateProjectComplexity(project) >= 24
+          ? await _encodeJsonInBackground(jsonMap)
+          : jsonEncode(jsonMap);
 
-    final file = File(p.join(dir.path, 'project.json'));
-    await _atomicWriteString(file, encoded);
-    debugProjectSaveCount++;
+      // 后台序列化期间若该工程已被删除，立即中止写入，防止已删工程复活。
+      if (_deletedProjectIds.contains(project.id)) {
+        return _cachedSummaries ?? await listProjects();
+      }
 
-    final summaries = _cachedSummaries ?? await listProjects();
-    final nextSummary = project.toSummary(
-      coverThumbnailPath: coverThumbnailPath,
-    );
-    final updated = [
-      nextSummary,
-      ...summaries.where((s) => s.id != project.id),
-    ];
-    updated.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    final frozen = List<ComicProjectSummary>.unmodifiable(updated);
-    _cachedSummaries = frozen;
-    await _writeIndex(frozen);
-    return frozen;
+      final file = File(p.join(dir.path, 'project.json'));
+      await _atomicWriteString(file, encoded);
+      debugProjectSaveCount++;
+
+      final summaries = _cachedSummaries ?? await listProjects();
+      final nextSummary = project.toSummary(
+        coverThumbnailPath: coverThumbnailPath,
+      );
+      final updated = [
+        nextSummary,
+        ...summaries.where((s) => s.id != project.id),
+      ];
+      updated.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final frozen = List<ComicProjectSummary>.unmodifiable(updated);
+      _cachedSummaries = frozen;
+      await _writeIndex(frozen);
+      return frozen;
+    });
   }
 
-  /// 删除整个漫画工程目录并从索引移除。
-  Future<void> deleteProject(String projectId) async {
-    final root = await rootDir();
-    final dir = Directory(p.join(root.path, projectId));
-    if (await dir.exists()) {
-      await dir.delete(recursive: true);
-    }
-    _preparedProjectDirs.remove(projectId);
-    final summaries = _cachedSummaries ?? await listProjects();
-    final remaining = List<ComicProjectSummary>.unmodifiable(
-      summaries.where((s) => s.id != projectId),
-    );
-    _cachedSummaries = remaining;
-    await _writeIndex(remaining);
+  /// 删除整个漫画工程目录并从索引移除（先置删除标记并按 `projectId` 串行等待在途保存结束）。
+  Future<void> deleteProject(String projectId) {
+    _deletedProjectIds.add(projectId);
+    return _serializeProjectOp(projectId, () async {
+      final root = await rootDir();
+      final dir = Directory(p.join(root.path, projectId));
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+      _preparedProjectDirs.remove(projectId);
+      final summaries = _cachedSummaries ?? await listProjects();
+      final remaining = List<ComicProjectSummary>.unmodifiable(
+        summaries.where((s) => s.id != projectId),
+      );
+      _cachedSummaries = remaining;
+      await _writeIndex(remaining);
+    });
   }
 
   /// 将相对工程目录的资源路径解析为绝对 [File]（防路径穿越）。
