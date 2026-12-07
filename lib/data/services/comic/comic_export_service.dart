@@ -45,10 +45,22 @@ class ComicExportService {
     }
   }
 
-  Future<({Map<String, ui.Image> panels, Map<String, ui.Image> elements})>
-  _loadPageImages(String projectId, ComicPage page) async {
+  Future<
+    ({
+      Map<String, ui.Image> panels,
+      Map<String, ui.Image> elements,
+      List<ui.Image> ownedImages,
+    })
+  >
+  _loadPageImages(
+    String projectId,
+    ComicPage page, {
+    Map<String, ui.Image>? sharedStickerCache,
+    String? resolvedUserStickerRoot,
+  }) async {
     final panelMap = <String, ui.Image>{};
     final elementMap = <String, ui.Image>{};
+    final owned = <ui.Image>[];
 
     for (final panel in page.panels) {
       final path = panel.imagePath;
@@ -56,13 +68,22 @@ class ComicExportService {
       final bytes = await _projectRepo.readAssetBytes(projectId, path);
       if (bytes == null) continue;
       final img = await _decodeBytes(bytes);
-      if (img != null) panelMap[path] = img;
+      if (img != null) {
+        panelMap[path] = img;
+        owned.add(img);
+      }
     }
 
-    final userStickerRoot = await _userStickerRootResolver();
+    String? userStickerRoot = resolvedUserStickerRoot;
     for (final el in page.elements) {
       final path = el.stickerAssetPath;
       if (path == null || path.isEmpty || elementMap.containsKey(path)) {
+        continue;
+      }
+      final cacheKey = '${el.stickerIsBuiltin ? 'b' : 'u'}:$path';
+      final cached = sharedStickerCache?[cacheKey];
+      if (cached != null) {
+        elementMap[path] = cached;
         continue;
       }
       Uint8List? bytes;
@@ -76,6 +97,7 @@ class ComicExportService {
       } else {
         bytes = await _projectRepo.readAssetBytes(projectId, path);
         if (bytes == null) {
+          userStickerRoot ??= await _userStickerRootResolver();
           final file = p.isAbsolute(path)
               ? File(path)
               : File(p.join(userStickerRoot, path));
@@ -86,11 +108,18 @@ class ComicExportService {
       }
       if (bytes != null) {
         final img = await _decodeBytes(bytes);
-        if (img != null) elementMap[path] = img;
+        if (img != null) {
+          elementMap[path] = img;
+          if (sharedStickerCache != null) {
+            sharedStickerCache[cacheKey] = img;
+          } else {
+            owned.add(img);
+          }
+        }
       }
     }
 
-    return (panels: panelMap, elements: elementMap);
+    return (panels: panelMap, elements: elementMap, ownedImages: owned);
   }
 
   /// 将单张漫画页栅格化为 PNG 字节（支持自定义缩放倍率 [scale]，默认 1.0 原分辨率）。
@@ -98,8 +127,15 @@ class ComicExportService {
     String projectId,
     ComicPage page, {
     double scale = 1.0,
+    Map<String, ui.Image>? sharedStickerCache,
+    String? resolvedUserStickerRoot,
   }) async {
-    final loaded = await _loadPageImages(projectId, page);
+    final loaded = await _loadPageImages(
+      projectId,
+      page,
+      sharedStickerCache: sharedStickerCache,
+      resolvedUserStickerRoot: resolvedUserStickerRoot,
+    );
     try {
       final outW = (page.width * scale).round().clamp(1, 16384);
       final outH = (page.height * scale).round().clamp(1, 16384);
@@ -127,30 +163,45 @@ class ComicExportService {
       }
       return byteData.buffer.asUint8List();
     } finally {
-      for (final img in loaded.panels.values) {
-        img.dispose();
-      }
-      for (final img in loaded.elements.values) {
+      for (final img in loaded.ownedImages) {
         img.dispose();
       }
     }
   }
 
   /// 导出单页（若为双页且开启 `splitSpreadOnExport`，自动按 RTL/LTR 拆分为 2 张 PNG）。
+  ///
+  /// 跨页拆分仅录制 1 次整页 `ui.Picture` 并按左右半区裁剪光栅化，省去 50% 重复绘制。
   Future<List<Uint8List>> exportPageSplitPngs(
     String projectId,
     ComicPage page, {
     double scale = 1.0,
+    Map<String, ui.Image>? sharedStickerCache,
+    String? resolvedUserStickerRoot,
   }) async {
     final shouldSplit =
         page.splitSpreadOnExport &&
         page.layout == ComicLayoutType.spreadPortrait &&
         page.width >= 2;
     if (!shouldSplit) {
-      return [await exportPagePng(projectId, page, scale: scale)];
+      return [
+        await exportPagePng(
+          projectId,
+          page,
+          scale: scale,
+          sharedStickerCache: sharedStickerCache,
+          resolvedUserStickerRoot: resolvedUserStickerRoot,
+        ),
+      ];
     }
 
-    final loaded = await _loadPageImages(projectId, page);
+    final loaded = await _loadPageImages(
+      projectId,
+      page,
+      sharedStickerCache: sharedStickerCache,
+      resolvedUserStickerRoot: resolvedUserStickerRoot,
+    );
+    ui.Picture? fullPicture;
     try {
       final fullW = (page.width * scale).round().clamp(2, 16384);
       final fullH = (page.height * scale).round().clamp(1, 16384);
@@ -159,28 +210,37 @@ class ComicExportService {
           ? const ['right', 'left']
           : const ['left', 'right'];
 
+      // 整页仅绘制一次至共享 Picture，左右拆分直接复用。
+      final fullRecorder = ui.PictureRecorder();
+      final fullCanvas = ui.Canvas(
+        fullRecorder,
+        ui.Rect.fromLTWH(0, 0, fullW.toDouble(), fullH.toDouble()),
+      );
+      if (scale != 1.0) {
+        fullCanvas.scale(scale, scale);
+      }
+      ComicPageRenderEngine.paintPage(
+        fullCanvas,
+        page,
+        panelImages: loaded.panels,
+        elementImages: loaded.elements,
+      );
+      fullPicture = fullRecorder.endRecording();
+
       final results = <Uint8List>[];
       for (final side in sides) {
         final offsetX = side == 'right' ? splitX : 0;
         final w = side == 'right' ? fullW - splitX : splitX;
-        final recorder = ui.PictureRecorder();
-        final canvas = ui.Canvas(
-          recorder,
+        final sliceRecorder = ui.PictureRecorder();
+        final sliceCanvas = ui.Canvas(
+          sliceRecorder,
           ui.Rect.fromLTWH(0, 0, w.toDouble(), fullH.toDouble()),
         );
-        canvas.translate(-offsetX.toDouble(), 0);
-        if (scale != 1.0) {
-          canvas.scale(scale, scale);
-        }
-        ComicPageRenderEngine.paintPage(
-          canvas,
-          page,
-          panelImages: loaded.panels,
-          elementImages: loaded.elements,
-        );
-        final picture = recorder.endRecording();
-        final image = await picture.toImage(w, fullH);
-        picture.dispose();
+        sliceCanvas.translate(-offsetX.toDouble(), 0);
+        sliceCanvas.drawPicture(fullPicture);
+        final slicePicture = sliceRecorder.endRecording();
+        final image = await slicePicture.toImage(w, fullH);
+        slicePicture.dispose();
         final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
         image.dispose();
         if (byteData != null) {
@@ -189,16 +249,16 @@ class ComicExportService {
       }
       return results;
     } finally {
-      for (final img in loaded.panels.values) {
-        img.dispose();
-      }
-      for (final img in loaded.elements.values) {
+      fullPicture?.dispose();
+      for (final img in loaded.ownedImages) {
         img.dispose();
       }
     }
   }
 
   /// 按页序导出整本漫画为图片 ZIP（`001.png`, `002.png`...），跨页自动按 RTL/LTR 拆页。
+  ///
+  /// 整本导出期间共享贴纸解码缓存并在页间让出事件循环，避免长本导出卡顿 UI。
   Future<Uint8List> exportProjectImagesZip(
     ComicProject project, {
     double scale = 1.0,
@@ -207,17 +267,35 @@ class ComicExportService {
     final archive = Archive();
     final orderedPages = [...project.pages]
       ..sort((a, b) => a.order.compareTo(b.order));
+    final sharedStickers = <String, ui.Image>{};
+    final userStickerRoot = await _userStickerRootResolver();
     var fileNumber = 1;
 
-    for (var i = 0; i < orderedPages.length; i++) {
-      final page = orderedPages[i];
-      final pngs = await exportPageSplitPngs(project.id, page, scale: scale);
-      for (final png in pngs) {
-        final name = '${fileNumber.toString().padLeft(3, '0')}.png';
-        fileNumber++;
-        archive.addFile(ArchiveFile.noCompress(name, png.length, png));
+    try {
+      for (var i = 0; i < orderedPages.length; i++) {
+        final page = orderedPages[i];
+        final pngs = await exportPageSplitPngs(
+          project.id,
+          page,
+          scale: scale,
+          sharedStickerCache: sharedStickers,
+          resolvedUserStickerRoot: userStickerRoot,
+        );
+        for (final png in pngs) {
+          final name = '${fileNumber.toString().padLeft(3, '0')}.png';
+          fileNumber++;
+          archive.addFile(ArchiveFile.noCompress(name, png.length, png));
+        }
+        onProgress?.call(i + 1, orderedPages.length);
+        if (i + 1 < orderedPages.length) {
+          await Future<void>.delayed(Duration.zero);
+        }
       }
-      onProgress?.call(i + 1, orderedPages.length);
+    } finally {
+      for (final img in sharedStickers.values) {
+        img.dispose();
+      }
+      sharedStickers.clear();
     }
 
     final encoded = ZipEncoder().encode(archive);

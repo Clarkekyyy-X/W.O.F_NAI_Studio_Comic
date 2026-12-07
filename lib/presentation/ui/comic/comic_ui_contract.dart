@@ -299,6 +299,7 @@ class ComicCanvasUiState {
     this.characterMarkers = const [],
     this.showCharacterMarkers = false,
     this.decodedImages = const {},
+    this.decodedImagesRevision,
     this.outsideRightWidth = 248.0,
   });
 
@@ -362,6 +363,9 @@ class ComicCanvasUiState {
 
   /// 已解码图像缓存（key 为 `panel.imagePath`、`element.stickerAssetPath` 或 `sticker.id`）。
   final Map<String, ui.Image> decodedImages;
+
+  /// 已解码图像缓存修订号（由 `ComicDecodedImageCache.revision` 提供，供 `ComicPagePainter` O(1) 比对）。
+  final int? decodedImagesRevision;
 
   /// 右侧抽屉当前占用宽度（用于无边框窗口标题栏三键安全避让）。
   final double outsideRightWidth;

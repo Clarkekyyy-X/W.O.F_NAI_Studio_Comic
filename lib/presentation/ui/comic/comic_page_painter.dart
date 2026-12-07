@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -12,6 +13,101 @@ import '../kit/ui_colors.dart';
 import '../kit/ui_text.dart';
 import 'comic_ui_contract.dart';
 
+final class _TileShaderKey {
+  const _TileShaderKey(this.imageId, this.width, this.height, this.scaleQ);
+  final int imageId;
+  final int width;
+  final int height;
+  final int scaleQ;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _TileShaderKey &&
+          imageId == other.imageId &&
+          width == other.width &&
+          height == other.height &&
+          scaleQ == other.scaleQ;
+
+  @override
+  int get hashCode => Object.hash(imageId, width, height, scaleQ);
+}
+
+final class _BubbleGeomKey {
+  const _BubbleGeomKey(this.spec, this.widthQ, this.heightQ);
+  final SpeechBubbleSpec spec;
+  final int widthQ;
+  final int heightQ;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _BubbleGeomKey &&
+          spec == other.spec &&
+          widthQ == other.widthQ &&
+          heightQ == other.heightQ;
+
+  @override
+  int get hashCode => Object.hash(spec, widthQ, heightQ);
+}
+
+final class _CachedBubbleGeom {
+  const _CachedBubbleGeom({
+    required this.paths,
+    this.speedLinesPath,
+    this.dashedPaths,
+  });
+
+  final List<Path> paths;
+  final Path? speedLinesPath;
+  final List<Path>? dashedPaths;
+}
+
+final class _PanelBadgeKey {
+  const _PanelBadgeKey(this.index, this.fontSizeQ, this.colorValue);
+  final int index;
+  final int fontSizeQ;
+  final int colorValue;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _PanelBadgeKey &&
+          index == other.index &&
+          fontSizeQ == other.fontSizeQ &&
+          colorValue == other.colorValue;
+
+  @override
+  int get hashCode => Object.hash(index, fontSizeQ, colorValue);
+}
+
+bool _sameDecodedImageMap(Map<String, ui.Image> a, Map<String, ui.Image> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (!identical(b[entry.key], entry.value)) return false;
+  }
+  return true;
+}
+
+bool _sameStringSet(Set<String> a, Set<String> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final s in a) {
+    if (!b.contains(s)) return false;
+  }
+  return true;
+}
+
+bool _sameList<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 /// 漫画页 Layer 0 渲染引擎（白纸 + 投影 + 统一 z-order 渲染分镜、气泡、横竖排文字、贴纸与笔迹）。
 ///
 /// 同时暴露静态 [paintPage]，供画布与离线 PNG/ZIP 导出共用，保证所见即所得。
@@ -19,14 +115,167 @@ class ComicPagePainter extends CustomPainter {
   const ComicPagePainter({
     required this.page,
     required this.decodedImages,
+    this.decodedImagesRevision,
     this.drawPaperShadow = true,
     this.isDarkTheme = false,
+    this.imageFilterQuality = FilterQuality.medium,
+    this.excludedPanelIds = const {},
+    this.excludedElementIds = const {},
+    this.onPaintCallback,
   });
 
   final ComicPage page;
   final Map<String, ui.Image> decodedImages;
+  final int? decodedImagesRevision;
   final bool drawPaperShadow;
   final bool isDarkTheme;
+  final FilterQuality imageFilterQuality;
+  final Set<String> excludedPanelIds;
+  final Set<String> excludedElementIds;
+  @visibleForTesting
+  final VoidCallback? onPaintCallback;
+
+  static const int _maxTileShaders = 64;
+  static const int _maxBubbleGeoms = 128;
+  static const int _maxBadgePainters = 128;
+
+  static final LinkedHashMap<_TileShaderKey, ui.ImageShader> _tileShaderCache =
+      LinkedHashMap<_TileShaderKey, ui.ImageShader>();
+  static final LinkedHashMap<_BubbleGeomKey, _CachedBubbleGeom>
+  _bubbleGeomCache = LinkedHashMap<_BubbleGeomKey, _CachedBubbleGeom>();
+  static final LinkedHashMap<_PanelBadgeKey, TextPainter> _badgePainterCache =
+      LinkedHashMap<_PanelBadgeKey, TextPainter>();
+
+  /// 清理 Painter 侧有界渲染缓存（网点着色器、气泡路径、编号徽章排版缓存）。
+  static void clearRenderCaches() {
+    _tileShaderCache.clear();
+    _bubbleGeomCache.clear();
+    for (final tp in _badgePainterCache.values) {
+      tp.dispose();
+    }
+    _badgePainterCache.clear();
+  }
+
+  static ui.ImageShader _resolveTileShader(ui.Image image, double scale) {
+    final clamped = scale.clamp(0.1, 8.0);
+    final key = _TileShaderKey(
+      identityHashCode(image),
+      image.width,
+      image.height,
+      (clamped * 100).round(),
+    );
+    final hit = _tileShaderCache.remove(key);
+    if (hit != null) {
+      _tileShaderCache[key] = hit;
+      return hit;
+    }
+    final shaderMatrix = Float64List.fromList([
+      clamped, 0, 0, 0,
+      0, clamped, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    ]);
+    final shader = ui.ImageShader(
+      image,
+      TileMode.repeated,
+      TileMode.repeated,
+      shaderMatrix,
+    );
+    _tileShaderCache[key] = shader;
+    while (_tileShaderCache.length > _maxTileShaders) {
+      _tileShaderCache.remove(_tileShaderCache.keys.first);
+    }
+    return shader;
+  }
+
+  static _CachedBubbleGeom _resolveBubbleGeom(
+    SpeechBubbleSpec spec,
+    Size size,
+  ) {
+    final key = _BubbleGeomKey(
+      spec,
+      (size.width * 2).round(),
+      (size.height * 2).round(),
+    );
+    final hit = _bubbleGeomCache.remove(key);
+    if (hit != null) {
+      _bubbleGeomCache[key] = hit;
+      return hit;
+    }
+    final paths = buildSpeechBubblePaths(spec, size);
+    final speedPath = (spec.effectiveSpeedLines && paths.isNotEmpty)
+        ? buildBubbleSpeedLinesPath(spec.preset, size, spec.strokeWidth)
+        : null;
+    List<Path>? dashedPaths;
+    if (spec.strokeWidth > 0 && spec.preset.isDashed) {
+      final dashLen = math.max(5.0, spec.strokeWidth * 2.4);
+      final gapLen = math.max(4.0, spec.strokeWidth * 2.0);
+      dashedPaths = [
+        for (final p in paths) _buildDashedPath(p, dashLen, gapLen),
+      ];
+    }
+    final entry = _CachedBubbleGeom(
+      paths: paths,
+      speedLinesPath: speedPath,
+      dashedPaths: dashedPaths,
+    );
+    _bubbleGeomCache[key] = entry;
+    while (_bubbleGeomCache.length > _maxBubbleGeoms) {
+      _bubbleGeomCache.remove(_bubbleGeomCache.keys.first);
+    }
+    return entry;
+  }
+
+  static Path _buildDashedPath(
+    Path path,
+    double dashLength,
+    double gapLength,
+  ) {
+    final out = Path();
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + dashLength, metric.length);
+        out.addPath(metric.extractPath(distance, end), Offset.zero);
+        distance += dashLength + gapLength;
+      }
+    }
+    return out;
+  }
+
+  static TextPainter _resolveBadgePainter(
+    int index,
+    double fontSize,
+    Color color,
+  ) {
+    final key = _PanelBadgeKey(
+      index,
+      (fontSize * 10).round(),
+      color.toARGB32(),
+    );
+    final hit = _badgePainterCache.remove(key);
+    if (hit != null) {
+      _badgePainterCache[key] = hit;
+      return hit;
+    }
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '#$index',
+        style: UiText.mono(
+          fontSize,
+          weight: FontWeight.w700,
+          color: color,
+          height: 1.0,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _badgePainterCache[key] = tp;
+    while (_badgePainterCache.length > _maxBadgePainters) {
+      _badgePainterCache.remove(_badgePainterCache.keys.first)?.dispose();
+    }
+    return tp;
+  }
 
   /// 将单个 [ComicPage] 绘制到 [canvas] 的 `(0, 0, size.width, size.height)` 区域内。
   ///
@@ -39,6 +288,9 @@ class ComicPagePainter extends CustomPainter {
     required Map<String, ui.Image> decodedImages,
     bool drawPaperShadow = true,
     bool isDarkTheme = false,
+    FilterQuality imageFilterQuality = FilterQuality.medium,
+    Set<String> excludedPanelIds = const {},
+    Set<String> excludedElementIds = const {},
     Rect? clipRect,
   }) {
     if (size.width <= 0 || size.height <= 0) return;
@@ -51,6 +303,7 @@ class ComicPagePainter extends CustomPainter {
     canvas.scale(sx, sy);
 
     final pageRect = Rect.fromLTWH(0, 0, pageW, pageH);
+    final paperColor = Color(page.backgroundColorValue);
 
     // 1. 双层柔和纸张投影（对齐 gen_canvas.dart 舞台投影参数）
     if (drawPaperShadow) {
@@ -66,22 +319,29 @@ class ComicPagePainter extends CustomPainter {
 
     // 2. 纸张底色并裁切到纸张区域
     canvas.clipRect(clipRect ?? pageRect);
-    canvas.drawRect(
-      pageRect,
-      Paint()..color = Color(page.backgroundColorValue),
-    );
+    canvas.drawRect(pageRect, Paint()..color = paperColor);
 
-    // 3. 统一 z-order 渲染所有可见图层项
+    // 3. 统一 z-order 渲染所有可见图层项（自动跳过正处于独立拖拽草稿层的对象）
     final items = comicRenderItems(page);
     for (final item in items) {
       final layerOpacity = item.layer.opacity.clamp(0.0, 1.0);
       if (layerOpacity <= 0) continue;
 
+      switch (item) {
+        case ComicPanelRenderItem(:final panel):
+          if (excludedPanelIds.contains(panel.id)) continue;
+        case ComicElementRenderItem(:final element):
+          if (excludedElementIds.contains(element.id)) continue;
+        case ComicStrokeRenderItem():
+          break;
+      }
+
       final needsLayerSave = layerOpacity < 0.999;
       if (needsLayerSave) {
         canvas.saveLayer(
           pageRect,
-          Paint()..color = Color.fromARGB((layerOpacity * 255).round(), 255, 255, 255),
+          Paint()
+            ..color = Color.fromARGB((layerOpacity * 255).round(), 255, 255, 255),
         );
       }
 
@@ -91,15 +351,21 @@ class ComicPagePainter extends CustomPainter {
             canvas,
             panel,
             decodedImages: decodedImages,
-            paperColor: Color(page.backgroundColorValue),
+            paperColor: paperColor,
+            filterQuality: imageFilterQuality,
           );
         case ComicElementRenderItem(:final element):
-          _paintElement(canvas, element, decodedImages: decodedImages);
+          _paintElement(
+            canvas,
+            element,
+            decodedImages: decodedImages,
+            filterQuality: imageFilterQuality,
+          );
         case ComicStrokeRenderItem(:final stroke):
           _paintStroke(
             canvas,
             stroke,
-            paperColor: Color(page.backgroundColorValue),
+            paperColor: paperColor,
           );
       }
 
@@ -127,6 +393,7 @@ class ComicPagePainter extends CustomPainter {
     ComicPanel panel, {
     required Map<String, ui.Image> decodedImages,
     required Color paperColor,
+    FilterQuality filterQuality = FilterQuality.medium,
   }) {
     if (panel.points.length < 3) return;
     final polyPath = _polygonPath(panel.points);
@@ -172,7 +439,7 @@ class ComicPagePainter extends CustomPainter {
         src,
         dst,
         Paint()
-          ..filterQuality = FilterQuality.high
+          ..filterQuality = filterQuality
           ..isAntiAlias = true,
       );
       canvas.restore();
@@ -196,6 +463,7 @@ class ComicPagePainter extends CustomPainter {
     Canvas canvas,
     ComicElement element, {
     required Map<String, ui.Image> decodedImages,
+    FilterQuality filterQuality = FilterQuality.medium,
   }) {
     if (element.width <= 0 || element.height <= 0 || element.opacity <= 0) {
       return;
@@ -245,7 +513,12 @@ class ComicPagePainter extends CustomPainter {
       case ComicElementKind.text:
         _paintTextElement(canvas, element);
       case ComicElementKind.sticker:
-        _paintStickerElement(canvas, element, decodedImages: decodedImages);
+        _paintStickerElement(
+          canvas,
+          element,
+          decodedImages: decodedImages,
+          filterQuality: filterQuality,
+        );
     }
 
     if (needsAlphaLayer) {
@@ -265,7 +538,8 @@ class ComicPagePainter extends CustomPainter {
   static void _paintSpeechBubble(Canvas canvas, ComicElement element) {
     final spec = element.bubble ?? const SpeechBubbleSpec();
     final size = Size(element.width, element.height);
-    final paths = buildSpeechBubblePaths(spec, size);
+    final geom = _resolveBubbleGeom(spec, size);
+    final paths = geom.paths;
 
     if (spec.hasFill) {
       final fillPaint = Paint()
@@ -277,16 +551,11 @@ class ComicPagePainter extends CustomPainter {
       }
     }
 
-    if (spec.effectiveSpeedLines && paths.isNotEmpty) {
+    if (geom.speedLinesPath != null && paths.isNotEmpty) {
       canvas.save();
       canvas.clipPath(paths.first);
-      final speedPath = buildBubbleSpeedLinesPath(
-        spec.preset,
-        size,
-        spec.strokeWidth,
-      );
       canvas.drawPath(
-        speedPath,
+        geom.speedLinesPath!,
         Paint()
           ..color = Color(spec.strokeColorValue)
           ..style = PaintingStyle.fill
@@ -303,18 +572,9 @@ class ComicPagePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round
         ..isAntiAlias = true;
-      for (final path in paths) {
-        if (spec.preset.isDashed) {
-          drawDashedPath(
-            canvas,
-            path,
-            strokePaint,
-            dashLength: math.max(5.0, spec.strokeWidth * 2.4),
-            gapLength: math.max(4.0, spec.strokeWidth * 2.0),
-          );
-        } else {
-          canvas.drawPath(path, strokePaint);
-        }
+      final strokePaths = geom.dashedPaths ?? paths;
+      for (final path in strokePaths) {
+        canvas.drawPath(path, strokePaint);
       }
     }
 
@@ -349,6 +609,7 @@ class ComicPagePainter extends CustomPainter {
     Canvas canvas,
     ComicElement element, {
     required Map<String, ui.Image> decodedImages,
+    FilterQuality filterQuality = FilterQuality.medium,
   }) {
     final rect = Rect.fromLTWH(0, 0, element.width, element.height);
     final image =
@@ -375,7 +636,7 @@ class ComicPagePainter extends CustomPainter {
 
     final paint = Paint()
       ..isAntiAlias = true
-      ..filterQuality = FilterQuality.high;
+      ..filterQuality = filterQuality;
 
     if (element.tintColorValue != null) {
       paint.colorFilter = ColorFilter.mode(
@@ -391,19 +652,7 @@ class ComicPagePainter extends CustomPainter {
     }
 
     if (element.tileable) {
-      final scale = element.tileScale.clamp(0.1, 8.0);
-      final shaderMatrix = Float64List.fromList([
-        scale, 0, 0, 0,
-        0, scale, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1,
-      ]);
-      paint.shader = ImageShader(
-        image,
-        TileMode.repeated,
-        TileMode.repeated,
-        shaderMatrix,
-      );
+      paint.shader = _resolveTileShader(image, element.tileScale);
       canvas.drawRect(rect, paint);
       return;
     }
@@ -723,6 +972,7 @@ class ComicPagePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    onPaintCallback?.call();
     paintPage(
       canvas,
       size,
@@ -730,15 +980,122 @@ class ComicPagePainter extends CustomPainter {
       decodedImages: decodedImages,
       drawPaperShadow: drawPaperShadow,
       isDarkTheme: isDarkTheme,
+      imageFilterQuality: imageFilterQuality,
+      excludedPanelIds: excludedPanelIds,
+      excludedElementIds: excludedElementIds,
     );
   }
 
   @override
-  bool shouldRepaint(ComicPagePainter oldDelegate) =>
-      oldDelegate.page != page ||
-      oldDelegate.decodedImages != decodedImages ||
-      oldDelegate.drawPaperShadow != drawPaperShadow ||
-      oldDelegate.isDarkTheme != isDarkTheme;
+  bool shouldRepaint(ComicPagePainter oldDelegate) {
+    if (oldDelegate.page != page ||
+        oldDelegate.drawPaperShadow != drawPaperShadow ||
+        oldDelegate.isDarkTheme != isDarkTheme ||
+        oldDelegate.imageFilterQuality != imageFilterQuality ||
+        !_sameStringSet(oldDelegate.excludedPanelIds, excludedPanelIds) ||
+        !_sameStringSet(oldDelegate.excludedElementIds, excludedElementIds)) {
+      return true;
+    }
+    if (decodedImagesRevision != null &&
+        oldDelegate.decodedImagesRevision != null) {
+      return oldDelegate.decodedImagesRevision != decodedImagesRevision;
+    }
+    return !_sameDecodedImageMap(oldDelegate.decodedImages, decodedImages);
+  }
+}
+
+/// 漫画画布 Layer 0.5 动静分离草稿层：拖拽/缩放/旋转/调构图时仅绘制当前被交互的单个分镜或元素，
+/// 让静态 Layer 0（整页其余高清分镜/文字/贴纸）在 60fps 拖拽期间保持 0 次重绘。
+class ComicSingleDraftPainter extends CustomPainter {
+  const ComicSingleDraftPainter({
+    required this.pageSize,
+    required this.paperColor,
+    required this.decodedImages,
+    this.decodedImagesRevision,
+    this.draftPanel,
+    this.draftElement,
+    this.layerOpacity = 1.0,
+    this.imageFilterQuality = FilterQuality.low,
+    this.onPaintCallback,
+  });
+
+  final Size pageSize;
+  final Color paperColor;
+  final Map<String, ui.Image> decodedImages;
+  final int? decodedImagesRevision;
+  final ComicPanel? draftPanel;
+  final ComicElement? draftElement;
+  final double layerOpacity;
+  final FilterQuality imageFilterQuality;
+  @visibleForTesting
+  final VoidCallback? onPaintCallback;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    onPaintCallback?.call();
+    if (size.width <= 0 || size.height <= 0) return;
+    if (draftPanel == null && draftElement == null) return;
+    final opacity = layerOpacity.clamp(0.0, 1.0);
+    if (opacity <= 0) return;
+
+    final pageW = math.max(1.0, pageSize.width);
+    final pageH = math.max(1.0, pageSize.height);
+    final sx = size.width / pageW;
+    final sy = size.height / pageH;
+    final pageRect = Rect.fromLTWH(0, 0, pageW, pageH);
+
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.clipRect(pageRect);
+
+    final needsLayerSave = opacity < 0.999;
+    if (needsLayerSave) {
+      canvas.saveLayer(
+        pageRect,
+        Paint()..color = Color.fromARGB((opacity * 255).round(), 255, 255, 255),
+      );
+    }
+
+    if (draftPanel != null) {
+      ComicPagePainter._paintPanel(
+        canvas,
+        draftPanel!,
+        decodedImages: decodedImages,
+        paperColor: paperColor,
+        filterQuality: imageFilterQuality,
+      );
+    }
+    if (draftElement != null) {
+      ComicPagePainter._paintElement(
+        canvas,
+        draftElement!,
+        decodedImages: decodedImages,
+        filterQuality: imageFilterQuality,
+      );
+    }
+
+    if (needsLayerSave) {
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(ComicSingleDraftPainter oldDelegate) {
+    if (oldDelegate.pageSize != pageSize ||
+        oldDelegate.paperColor != paperColor ||
+        oldDelegate.draftPanel != draftPanel ||
+        oldDelegate.draftElement != draftElement ||
+        oldDelegate.layerOpacity != layerOpacity ||
+        oldDelegate.imageFilterQuality != imageFilterQuality) {
+      return true;
+    }
+    if (decodedImagesRevision != null &&
+        oldDelegate.decodedImagesRevision != null) {
+      return oldDelegate.decodedImagesRevision != decodedImagesRevision;
+    }
+    return !_sameDecodedImageMap(oldDelegate.decodedImages, decodedImages);
+  }
 }
 
 /// 漫画画布 Layer 1 交互覆盖层（选框、顶点/边/8向缩放旋转手柄、吸附线、切割预览带、
@@ -766,6 +1123,7 @@ class ComicOverlayPainter extends CustomPainter {
     this.characterMarkers = const [],
     this.showCharacterMarkers = false,
     this.draggingCharacterId,
+    this.onPaintCallback,
   });
 
   final ComicPage page;
@@ -789,11 +1147,14 @@ class ComicOverlayPainter extends CustomPainter {
   final List<ComicCharacterMarker> characterMarkers;
   final bool showCharacterMarkers;
   final String? draggingCharacterId;
+  @visibleForTesting
+  final VoidCallback? onPaintCallback;
 
   double get _inv => (1.0 / viewportScale.clamp(0.2, 5.0));
 
   @override
   void paint(Canvas canvas, Size size) {
+    onPaintCallback?.call();
     final pageW = math.max(1.0, page.width.toDouble());
     final pageH = math.max(1.0, page.height.toDouble());
     final sx = size.width / pageW;
@@ -1044,18 +1405,11 @@ class ComicOverlayPainter extends CustomPainter {
       );
     }
 
-    final tp = TextPainter(
-      text: TextSpan(
-        text: '#$index',
-        style: UiText.mono(
-          11.5 * placed.scale,
-          weight: FontWeight.w700,
-          color: fg,
-          height: 1.0,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = ComicPagePainter._resolveBadgePainter(
+      index,
+      11.5 * placed.scale,
+      fg,
+    );
     tp.paint(
       canvas,
       Offset(
@@ -1313,6 +1667,7 @@ class ComicOverlayPainter extends CustomPainter {
           clamped.dy - tp.height / 2.0,
         ),
       );
+      tp.dispose();
     }
   }
 
@@ -1392,7 +1747,7 @@ class ComicOverlayPainter extends CustomPainter {
       oldDelegate.showGrid != showGrid ||
       oldDelegate.showPanelBadges != showPanelBadges ||
       oldDelegate.isAdjustingImage != isAdjustingImage ||
-      oldDelegate.snapGuides != snapGuides ||
+      !_sameList(oldDelegate.snapGuides, snapGuides) ||
       oldDelegate.cutStart != cutStart ||
       oldDelegate.cutEnd != cutEnd ||
       oldDelegate.cutGutter != cutGutter ||
@@ -1400,7 +1755,7 @@ class ComicOverlayPainter extends CustomPainter {
       oldDelegate.draftPanelRect != draftPanelRect ||
       oldDelegate.draftPanelType != draftPanelType ||
       oldDelegate.liveStroke != liveStroke ||
-      oldDelegate.characterMarkers != characterMarkers ||
+      !_sameList(oldDelegate.characterMarkers, characterMarkers) ||
       oldDelegate.showCharacterMarkers != showCharacterMarkers ||
       oldDelegate.draggingCharacterId != draggingCharacterId;
 }
@@ -1516,6 +1871,7 @@ class ComicTemplateThumbPainter extends CustomPainter {
           canvas,
           Offset(center.dx - tp.width / 2.0, center.dy - tp.height / 2.0),
         );
+        tp.dispose();
       }
     }
   }

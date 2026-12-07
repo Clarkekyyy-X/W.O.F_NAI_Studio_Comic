@@ -60,6 +60,7 @@ class ComicVibeRefEntry {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicVibeRefEntry &&
       reference == other.reference &&
       rawImagePath == other.rawImagePath &&
@@ -158,6 +159,7 @@ class ComicPreciseRefEntry {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicPreciseRefEntry &&
       id == other.id &&
       imagePath == other.imagePath &&
@@ -460,6 +462,7 @@ class ComicPanelGenConfig {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicPanelGenConfig &&
       imageParams == other.imageParams &&
       characterConfig == other.characterConfig &&

@@ -1235,16 +1235,19 @@ class _ComicTemplateManagerDialogState
                                                               const EdgeInsets.all(
                                                                 4,
                                                               ),
-                                                          child: CustomPaint(
-                                                            painter:
-                                                                ComicTemplateThumbPainter(
-                                                                  template: tpl,
-                                                                  colors: c,
-                                                                  mirrorRtl:
-                                                                      _mirrorRtl,
-                                                                  showPanelNumbers:
-                                                                      _showNumbers,
-                                                                ),
+                                                          child: RepaintBoundary(
+                                                            child: CustomPaint(
+                                                              painter:
+                                                                  ComicTemplateThumbPainter(
+                                                                    template:
+                                                                        tpl,
+                                                                    colors: c,
+                                                                    mirrorRtl:
+                                                                        _mirrorRtl,
+                                                                    showPanelNumbers:
+                                                                        _showNumbers,
+                                                                  ),
+                                                            ),
                                                           ),
                                                         ),
                                                       ),

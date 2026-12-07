@@ -93,6 +93,10 @@ class ComicCanvasView extends StatefulWidget {
     required this.state,
     required this.callbacks,
     this.cameraNotifier,
+    this.onStaticPagePaint,
+    this.onDraftLayerPaint,
+    this.onOverlayPaint,
+    this.onChromeBuild,
   });
 
   final ComicCanvasUiState state;
@@ -101,6 +105,16 @@ class ComicCanvasView extends StatefulWidget {
   /// 外部视觉通道宿主可传入此通知器；画布平移、缩放或平滑镜头动画每一帧均实时写入
   /// `ChannelCamera(offset, scale)`，零整页重建驱动全窗口 GPU/ASCII 视觉通道联动。
   final ValueNotifier<ChannelCamera>? cameraNotifier;
+
+  /// 仅用于性能基准测试统计各隔离层重绘与外层工具栏重建次数（生产环境为 null，零开销）。
+  @visibleForTesting
+  final VoidCallback? onStaticPagePaint;
+  @visibleForTesting
+  final VoidCallback? onDraftLayerPaint;
+  @visibleForTesting
+  final VoidCallback? onOverlayPaint;
+  @visibleForTesting
+  final VoidCallback? onChromeBuild;
 
   @override
   State<ComicCanvasView> createState() => _ComicCanvasViewState();
@@ -112,13 +126,22 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
   final _canvasKey = GlobalKey();
 
   // 统一无限画布世界相机：screen = world * _scale + _pan
+  // 通过 _cameraTick 局部驱动相机视口与缩放读数，平移/缩放期间 0 次触发顶部/左侧/底部/属性卡重建。
   double _scale = 0.55;
   Offset _pan = Offset.zero;
+  final ValueNotifier<int> _cameraTick = ValueNotifier<int>(0);
+  bool _isCameraInteracting = false;
+  Timer? _cameraIdleTimer;
   Size _viewportSize = Size.zero;
   bool _hasInitialFit = false;
   String? _fittedPageId;
   Size? _fittedPageSize;
   ComicViewMode? _lastHandledMode;
+
+  // 总览布局缓存：仅在页面几何列表或每排列数变化时重算，避免 build/hover 每帧重复计算。
+  ComicOverviewLayout? _cachedLayout;
+  List<ComicPage>? _cachedLayoutPages;
+  int _cachedLayoutColumns = -1;
 
   // 平滑镜头过渡动画（总览 ⇄ 分页精编，~280ms easeOutCubic）
   late final AnimationController _cameraAnimCtrl = AnimationController(
@@ -176,11 +199,11 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
   // 右下角操作指南微卡本地兜底状态（当外部未提供 onToggleGuideCard 时仍可独立折叠）
   bool? _localGuideExpanded;
 
-  // 画布吸管一次性取色态
+  // 画布吸管一次性取色态（通过 _eyedropperPreview 局部更新浮标，移动鼠标 0 次 rebuild 主画布）
   bool _eyedropperActive = false;
   ValueChanged<Color>? _eyedropperOnPicked;
-  Offset? _eyedropperHoverViewport;
-  Color _eyedropperPreviewColor = const Color(0xFF111111);
+  final ValueNotifier<({Offset? viewport, Color color})> _eyedropperPreview =
+      ValueNotifier((viewport: null, color: const Color(0xFF111111)));
   ByteData? _eyedropperRgba;
   int _eyedropperWidth = 0;
   int _eyedropperHeight = 0;
@@ -206,6 +229,9 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
   @override
   void dispose() {
     _overviewLongPressTimer?.cancel();
+    _cameraIdleTimer?.cancel();
+    _cameraTick.dispose();
+    _eyedropperPreview.dispose();
     _cameraAnimCtrl.removeListener(_onCameraAnimTick);
     _cameraAnimCtrl.removeStatusListener(_onCameraAnimStatus);
     _cameraAnimCtrl.dispose();
@@ -214,22 +240,43 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     super.dispose();
   }
 
+  void _bumpCameraTick() {
+    _cameraTick.value++;
+  }
+
+  void _markCameraInteracting() {
+    _isCameraInteracting = true;
+    _cameraIdleTimer?.cancel();
+    _cameraIdleTimer = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      if (_dragKind == _DragKind.pan || _cameraAnimCtrl.isAnimating) return;
+      if (_isCameraInteracting) {
+        _isCameraInteracting = false;
+        _bumpCameraTick();
+      }
+    });
+  }
+
   void _onCameraAnimTick() {
     final t = Curves.easeOutCubic.transform(_cameraAnimCtrl.value);
     final nextScale = _animFromScale + (_animToScale - _animFromScale) * t;
     final nextPan = Offset.lerp(_animFromPan, _animToPan, t) ?? _animToPan;
-    setState(() {
-      _scale = nextScale;
-      _pan = nextPan;
-    });
+    _scale = nextScale;
+    _pan = nextPan;
+    _isCameraInteracting = true;
+    _bumpCameraTick();
     _pushCameraNotifier();
   }
 
   void _onCameraAnimStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.dismissed) {
-      if (_transitionPhase != _TransitionPhase.none && mounted) {
-        setState(() => _transitionPhase = _TransitionPhase.none);
+      if (mounted) {
+        final changed =
+            _transitionPhase != _TransitionPhase.none || _isCameraInteracting;
+        _transitionPhase = _TransitionPhase.none;
+        _isCameraInteracting = false;
+        if (changed) _bumpCameraTick();
       }
     }
   }
@@ -248,10 +295,13 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
       _cameraAnimCtrl.stop();
       _transitionPhase = _TransitionPhase.none;
     }
-    setState(() {
-      _pan = pan;
-      _scale = scale;
-    });
+    if ((_pan - pan).distanceSquared < 1e-8 && (_scale - scale).abs() < 1e-8) {
+      return;
+    }
+    _pan = pan;
+    _scale = scale;
+    _markCameraInteracting();
+    _bumpCameraTick();
     _pushCameraNotifier();
   }
 
@@ -266,11 +316,11 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
         (mounted && MediaQuery.maybeDisableAnimationsOf(context) == true);
     if (reduce) {
       _cameraAnimCtrl.stop();
-      setState(() {
-        _pan = targetPan;
-        _scale = targetScale;
-        _transitionPhase = _TransitionPhase.none;
-      });
+      _pan = targetPan;
+      _scale = targetScale;
+      _transitionPhase = _TransitionPhase.none;
+      _isCameraInteracting = false;
+      _bumpCameraTick();
       _pushCameraNotifier();
       return;
     }
@@ -278,16 +328,46 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     _animFromScale = _scale;
     _animToPan = targetPan;
     _animToScale = targetScale;
-    setState(() => _transitionPhase = phase);
+    _transitionPhase = phase;
+    _isCameraInteracting = true;
+    _bumpCameraTick();
     _cameraAnimCtrl.forward(from: 0.0);
+  }
+
+  bool _sameOverviewLayoutInputs(List<ComicPage> a, List<ComicPage> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final pa = a[i];
+      final pb = b[i];
+      if (pa.id != pb.id ||
+          pa.width != pb.width ||
+          pa.height != pb.height ||
+          pa.order != pb.order ||
+          pa.canvasPosition != pb.canvasPosition) {
+        return false;
+      }
+    }
+    return true;
   }
 
   ComicOverviewLayout _computeLayout([ComicCanvasUiState? s]) {
     final st = s ?? widget.state;
-    return computeComicOverviewLayout(
-      st.effectivePages,
-      columnsPerRow: st.overviewColumns,
-    );
+    final pages = st.effectivePages;
+    final cols = st.overviewColumns;
+    final cached = _cachedLayout;
+    final cachedPages = _cachedLayoutPages;
+    if (cached != null &&
+        cachedPages != null &&
+        _cachedLayoutColumns == cols &&
+        _sameOverviewLayoutInputs(cachedPages, pages)) {
+      return cached;
+    }
+    final next = computeComicOverviewLayout(pages, columnsPerRow: cols);
+    _cachedLayout = next;
+    _cachedLayoutPages = pages;
+    _cachedLayoutColumns = cols;
+    return next;
   }
 
   Offset _activePageOrigin([ComicOverviewLayout? layout]) {
@@ -356,23 +436,29 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     picture.dispose();
 
     if (!mounted) return;
+    _eyedropperPreview.value = (
+      viewport: null,
+      color: const Color(0xFF111111),
+    );
     setState(() {
       _eyedropperActive = true;
       _eyedropperOnPicked = onPicked;
       _eyedropperRgba = bytes;
       _eyedropperWidth = w;
       _eyedropperHeight = h;
-      _eyedropperHoverViewport = null;
     });
   }
 
   void _cancelEyedropper() {
     if (!_eyedropperActive) return;
+    _eyedropperPreview.value = (
+      viewport: null,
+      color: const Color(0xFF111111),
+    );
     setState(() {
       _eyedropperActive = false;
       _eyedropperOnPicked = null;
       _eyedropperRgba = null;
-      _eyedropperHoverViewport = null;
     });
   }
 
@@ -909,10 +995,10 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
   void _onPointerHover(PointerHoverEvent event) {
     if (_eyedropperActive) {
       final sampled = _sampleEyedropperAt(event.localPosition);
-      setState(() {
-        _eyedropperHoverViewport = event.localPosition;
-        if (sampled != null) _eyedropperPreviewColor = sampled;
-      });
+      _eyedropperPreview.value = (
+        viewport: event.localPosition,
+        color: sampled ?? _eyedropperPreview.value.color,
+      );
       return;
     }
 
@@ -2295,37 +2381,47 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
 
   @override
   Widget build(BuildContext context) {
+    widget.onChromeBuild?.call();
     final c = context.ui;
     final theme = Theme.of(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final layout = _computeLayout();
     final pages = widget.state.effectivePages;
+    final committedPage = widget.state.page;
     final page = _effectivePage;
     final activePanel = _activePanel(page);
     final activeElement = _activeElement(page);
     final channelActive =
         widget.state.channelBackdropActive ||
         ChannelHostBackdropScope.activeOf(context);
-
-    // 过渡动画 + 45%->35% 缓冲预告中让周围页面平滑淡入/淡出，彻底消除切模闪变
-    final exitThreshold = _pageZoomOutExitThreshold(layout, page);
-    final zoomOutPreviewOpacity =
-        (!_isOverview &&
-            _transitionPhase == _TransitionPhase.none &&
-            !widget.state.isAdjustingImage &&
-            _scale <= exitThreshold + 0.10)
-        ? (((exitThreshold + 0.10 - _scale) / 0.10).clamp(0.0, 1.0) * 0.45)
-        : 0.0;
-    final baseSiblingOpacity = switch (_transitionPhase) {
-      _TransitionPhase.enteringPageEdit =>
-        (1.0 - Curves.easeOut.transform(_cameraAnimCtrl.value)).clamp(0.0, 1.0),
-      _TransitionPhase.exitingToOverview =>
-        Curves.easeInOut.transform(_cameraAnimCtrl.value).clamp(0.0, 1.0),
-      _TransitionPhase.none => _isOverview ? 1.0 : 0.0,
-    };
-    final siblingOpacity = math.max(baseSiblingOpacity, zoomOutPreviewOpacity);
-    final showOverviewWorld = _isOverview || siblingOpacity > 0.01;
     final guideExpanded = _localGuideExpanded ?? widget.state.showGuideCard;
+
+    // 静态 Layer 0（预构建在相机 ValueListenableBuilder 之外，通过 child 参数透传）：
+    // 平移/缩放/悬停/切割/画笔/按住 Tab 以及单对象拖拽期间保持同一 RepaintBoundary 纹理，0 次重绘！
+    final excludedPanels = _draftPanel != null
+        ? <String>{_draftPanel!.id}
+        : const <String>{};
+    final excludedElements = _draftElement != null
+        ? <String>{_draftElement!.id}
+        : const <String>{};
+    final staticPageBoundary = !_isOverview
+        ? RepaintBoundary(
+            key: const Key('comic-static-page-boundary'),
+            child: CustomPaint(
+              painter: ComicPagePainter(
+                page: committedPage,
+                decodedImages: widget.state.decodedImages,
+                decodedImagesRevision: widget.state.decodedImagesRevision,
+                drawPaperShadow: true,
+                isDarkTheme: c.dark,
+                imageFilterQuality: FilterQuality.medium,
+                excludedPanelIds: excludedPanels,
+                excludedElementIds: excludedElements,
+                onPaintCallback: widget.onStaticPagePaint,
+              ),
+            ),
+          )
+        : null;
 
     return Focus(
       focusNode: _focusNode,
@@ -2334,7 +2430,8 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
         builder: (context, constraints) {
           final size = constraints.biggest;
           if (_viewportSize != size) {
-            final needFirstFit = !_hasInitialFit && size.width > 40 && size.height > 40;
+            final needFirstFit =
+                !_hasInitialFit && size.width > 40 && size.height > 40;
             _viewportSize = size;
             if (needFirstFit) {
               _hasInitialFit = true;
@@ -2431,298 +2528,395 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
                     final dropHover = !_isOverview && candidateData.isNotEmpty;
                     final tplHover = _isOverview && tplCandidates.isNotEmpty;
                     return Stack(
-                key: _canvasKey,
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  // 1. 统一无限画布底座 + 指针交互层
-                  // 视觉通道开启时完全透明透出全窗口 ChannelBackdrop；关闭时使用生图页同款 CanvasPixelBackgroundPainter
-                  Positioned.fill(
-                    child: MouseRegion(
-                      cursor: _cursorForState(),
-                      onHover: _onPointerHover,
-                      child: Listener(
-                        behavior: HitTestBehavior.opaque,
-                        onPointerSignal: _onPointerSignal,
-                        onPointerDown: _onPointerDown,
-                        onPointerMove: _onPointerMove,
-                        onPointerUp: _onPointerUp,
-                        onPointerCancel: (_) => _cancelAllInteractions(),
-                        child: channelActive
-                            ? const SizedBox.expand()
-                            : CustomPaint(
-                                painter: CanvasPixelBackgroundPainter(
-                                  camera: CanvasCamera(
-                                    offset: _pan,
-                                    scale: _scale,
-                                  ),
-                                  theme: theme,
-                                  devicePixelRatio: dpr,
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                      ),
-                    ),
-                  ),
+                      key: _canvasKey,
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        // 1~4. 相机响应视口层（由 _cameraTick 独立局部驱动，平移缩放绝不触发外层工具栏/属性卡重建）
+                        Positioned.fill(
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: _cameraTick,
+                            child: staticPageBoundary,
+                            builder: (context, _, cachedStaticPage) {
+                              final exitThreshold = _pageZoomOutExitThreshold(
+                                layout,
+                                page,
+                              );
+                              final zoomOutPreviewOpacity =
+                                  (!_isOverview &&
+                                      _transitionPhase ==
+                                          _TransitionPhase.none &&
+                                      !widget.state.isAdjustingImage &&
+                                      _scale <= exitThreshold + 0.10)
+                                  ? (((exitThreshold + 0.10 - _scale) / 0.10)
+                                            .clamp(0.0, 1.0) *
+                                        0.45)
+                                  : 0.0;
+                              final baseSiblingOpacity =
+                                  switch (_transitionPhase) {
+                                    _TransitionPhase.enteringPageEdit =>
+                                      (1.0 -
+                                              Curves.easeOut.transform(
+                                                _cameraAnimCtrl.value,
+                                              ))
+                                          .clamp(0.0, 1.0),
+                                    _TransitionPhase.exitingToOverview =>
+                                      Curves.easeInOut
+                                          .transform(_cameraAnimCtrl.value)
+                                          .clamp(0.0, 1.0),
+                                    _TransitionPhase.none =>
+                                      _isOverview ? 1.0 : 0.0,
+                                  };
+                              final siblingOpacity = math.max(
+                                baseSiblingOpacity,
+                                zoomOutPreviewOpacity,
+                              );
+                              final showOverviewWorld =
+                                  _isOverview || siblingOpacity > 0.01;
 
-                  // 2. 无限画布多页总览世界（及进入/退出平滑过渡期可见的相邻页）
-                  if (showOverviewWorld)
-                    ..._buildOverviewWorldLayers(
-                      context,
-                      c: c,
-                      viewport: size,
-                      layout: layout,
-                      pages: pages,
-                      siblingOpacity: siblingOpacity,
-                    ),
-
-                  // 3. 分页精编模式活跃页（位于统一世界坐标 slot.rect.topLeft，实现零跳变切换！）
-                  if (!_isOverview)
-                    _buildActivePageEditLayer(
-                      context,
-                      c: c,
-                      layout: layout,
-                      page: page,
-                    ),
-
-                  // 拖入贴纸高亮边界
-                  if (dropHover)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: c.evo.withValues(alpha: 0.06),
-                            border: Border.all(color: c.evo, width: 2),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // 模板拖入总览画布实时落点预览（蓝色插入条或自由落点轮廓）
-                  if (tplHover && _templateDropPreview != null)
-                    ..._buildTemplateDropPreviewOverlay(
-                      c: c,
-                      layout: layout,
-                      drop: _templateDropPreview!,
-                      template: _draggingTemplateHover,
-                    ),
-
-                  // 4. 分页精编：跟随选中画框的 4 键迷你悬浮操作条
-                  if (!_isOverview &&
-                      !_tabOverlayActive &&
-                      !_eyedropperActive &&
-                      activePanel != null &&
-                      activeElement == null &&
-                      _dragKind == _DragKind.none)
-                    _buildPanelFloatingBar(context, activePanel, size),
-
-                  // 4.5. WOF 无边框窗口顶部拖拽与双击最大化区（对齐 gen_canvas.dart:167-176，
-                  // 位于画布 Listener 之上、顶部居中 GenFloat 浮岛之下）
-                  if (WindowChromeScope.dragOf(context))
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: math.max(
-                        44.0,
-                        WindowChromeScope.heightOf(context),
-                      ),
-                      child: const WindowDragArea(
-                        key: Key('comic-canvas-window-drag'),
-                      ),
-                    ),
-
-                  // 5. 顶部居中 `GenFloat`（自动避让无边框窗口三键）
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    right: 10,
-                    height: 96,
-                    child: WindowSafeTopToolbar(
-                      outsideRightWidth: widget.state.outsideRightWidth,
-                      topInset: 10,
-                      child: _isOverview
-                          ? _buildOverviewTopToolbar(context, layout, pages)
-                          : _buildTopToolbar(context, page, activePanel),
-                    ),
-                  ),
-
-                  // 6. 长按拖拽分页态微型浮标提示
-                  if (_isOverview && _overviewLongPressTriggered)
-                    Positioned(
-                      top: 56,
-                      left: 0,
-                      right: 0,
-                      child: IgnorePointer(
-                        child: Center(
-                          child: GenFloat(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  spacing: 6,
-                                  children: [
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: c.brand,
-                                        shape: BoxShape.circle,
+                              return Stack(
+                                clipBehavior: Clip.hardEdge,
+                                children: [
+                                  // 1. 统一无限画布底座 + 指针交互层
+                                  Positioned.fill(
+                                    child: MouseRegion(
+                                      cursor: _cursorForState(),
+                                      onHover: _onPointerHover,
+                                      child: Listener(
+                                        behavior: HitTestBehavior.opaque,
+                                        onPointerSignal: _onPointerSignal,
+                                        onPointerDown: _onPointerDown,
+                                        onPointerMove: _onPointerMove,
+                                        onPointerUp: _onPointerUp,
+                                        onPointerCancel: (_) =>
+                                            _cancelAllInteractions(),
+                                        child: channelActive
+                                            ? const SizedBox.expand()
+                                            : RepaintBoundary(
+                                                child: CustomPaint(
+                                                  painter:
+                                                      CanvasPixelBackgroundPainter(
+                                                        camera: CanvasCamera(
+                                                          offset: _pan,
+                                                          scale: _scale,
+                                                        ),
+                                                        theme: theme,
+                                                        devicePixelRatio: dpr,
+                                                      ),
+                                                  child:
+                                                      const SizedBox.expand(),
+                                                ),
+                                              ),
                                       ),
                                     ),
-                                    Text(
-                                      _overviewDropResult?.isReorder == true
-                                          ? '松手插入至第 ${(_overviewDropResult!.insertIndex ?? 0) + 1} 页位 · Esc 取消'
-                                          : '松手自由放置在画布当前坐标 · Esc 取消',
-                                      style: UiText.sans(
-                                        12,
-                                        weight: FontWeight.w500,
-                                        color: c.ink,
+                                  ),
+
+                                  // 2. 无限画布多页总览世界（及进入/退出平滑过渡期可见的相邻页）
+                                  if (showOverviewWorld)
+                                    ..._buildOverviewWorldLayers(
+                                      context,
+                                      c: c,
+                                      viewport: size,
+                                      layout: layout,
+                                      pages: pages,
+                                      siblingOpacity: siblingOpacity,
+                                    ),
+
+                                  // 3. 分页精编三层隔离（Layer 0 GPU Transform 静态页 + Layer 0.5 单对象草稿 + Layer 1 交互覆层）
+                                  if (!_isOverview && cachedStaticPage != null)
+                                    ..._buildActivePageEditLayers(
+                                      context,
+                                      c: c,
+                                      layout: layout,
+                                      page: page,
+                                      staticPageChild: cachedStaticPage,
+                                    ),
+
+                                  // 拖入贴纸高亮边界
+                                  if (dropHover)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: c.evo.withValues(
+                                              alpha: 0.06,
+                                            ),
+                                            border: Border.all(
+                                              color: c.evo,
+                                              width: 2,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                  // 模板拖入总览画布实时落点预览（蓝色插入条或自由落点轮廓）
+                                  if (tplHover && _templateDropPreview != null)
+                                    ..._buildTemplateDropPreviewOverlay(
+                                      c: c,
+                                      layout: layout,
+                                      drop: _templateDropPreview!,
+                                      template: _draggingTemplateHover,
+                                    ),
+
+                                  // 4. 分页精编：跟随选中画框的 4 键迷你悬浮操作条
+                                  if (!_isOverview &&
+                                      !_tabOverlayActive &&
+                                      !_eyedropperActive &&
+                                      activePanel != null &&
+                                      activeElement == null &&
+                                      _dragKind == _DragKind.none)
+                                    _buildPanelFloatingBar(
+                                      context,
+                                      activePanel,
+                                      size,
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+
+                        // 4.5. WOF 无边框窗口顶部拖拽与双击最大化区（对齐 gen_canvas.dart:167-176，
+                        // 位于画布 Listener 之上、顶部居中 GenFloat 浮岛之下）
+                        if (WindowChromeScope.dragOf(context))
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: math.max(
+                              44.0,
+                              WindowChromeScope.heightOf(context),
+                            ),
+                            child: const WindowDragArea(
+                              key: Key('comic-canvas-window-drag'),
+                            ),
+                          ),
+
+                        // 5. 顶部居中 `GenFloat`（独立 RepaintBoundary 隔离 + 自动避让无边框窗口三键）
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          right: 10,
+                          height: 96,
+                          child: RepaintBoundary(
+                            child: WindowSafeTopToolbar(
+                              outsideRightWidth: widget.state.outsideRightWidth,
+                              topInset: 10,
+                              child: _isOverview
+                                  ? _buildOverviewTopToolbar(
+                                      context,
+                                      layout,
+                                      pages,
+                                    )
+                                  : _buildTopToolbar(
+                                      context,
+                                      page,
+                                      activePanel,
+                                    ),
+                            ),
+                          ),
+                        ),
+
+                        // 6. 长按拖拽分页态微型浮标提示
+                        if (_isOverview && _overviewLongPressTriggered)
+                          Positioned(
+                            top: 56,
+                            left: 0,
+                            right: 0,
+                            child: IgnorePointer(
+                              child: Center(
+                                child: GenFloat(
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        spacing: 6,
+                                        children: [
+                                          Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              color: c.brand,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          Text(
+                                            _overviewDropResult?.isReorder ==
+                                                    true
+                                                ? '松手插入至第 ${(_overviewDropResult!.insertIndex ?? 0) + 1} 页位 · Esc 取消'
+                                                : '松手自由放置在画布当前坐标 · Esc 取消',
+                                            style: UiText.sans(
+                                              12,
+                                              weight: FontWeight.w500,
+                                              color: c.ink,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
 
-                  // 7. 分页精编：左侧竖排 `GenFloat` 工具条（完整保留）
-                  if (!_isOverview)
-                    Positioned(
-                      left: 10,
-                      top: 60,
-                      bottom: 60,
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: _buildLeftToolRail(context),
-                      ),
-                    ),
-
-                  // 8. 底部居中 `GenFloat`（总览导航条 / 分页导航条，均内嵌视觉通道快捷入口）
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 10,
-                    child: Center(
-                      child: _isOverview
-                          ? _buildOverviewBottomBar(context)
-                          : _buildBottomNavBar(context),
-                    ),
-                  ),
-
-                  // 9. 分页精编：选中元素属性微调浮层（2.0 全量文字/气泡/贴纸属性）
-                  if (!_isOverview && activeElement != null)
-                    Positioned(
-                      right: 12,
-                      top: 60,
-                      bottom: 58,
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: _ElementPropertyCard(
-                          element: activeElement,
-                          fonts: widget.state.fonts,
-                          textPresets: widget.state.textPresets,
-                          recentColors: widget.state.recentColors,
-                          onColorCommitted: widget.callbacks.onColorCommitted,
-                          onPickFromCanvas: (cb) => _startCanvasEyedropper(cb),
-                          onImportCustomFont:
-                              widget.callbacks.onImportCustomFont,
-                          onOpenCustomFontsFolder:
-                              widget.callbacks.onOpenCustomFontsFolder,
-                          onRefreshFonts: widget.callbacks.onRefreshFonts,
-                          onDeleteCustomFont:
-                              widget.callbacks.onDeleteCustomFont,
-                          onSaveCustomTextPreset:
-                              widget.callbacks.onSaveCustomTextPreset,
-                          onDeleteCustomTextPreset:
-                              widget.callbacks.onDeleteCustomTextPreset,
-                          onChanged: (next) => widget.callbacks.onElementUpdated
-                              ?.call(next, commit: true),
-                          onDelete: () =>
-                              widget.callbacks.onDeleteElement?.call(
-                                activeElement.id,
-                              ),
-                          onEditText: () =>
-                              _openInlineTextEditor(activeElement),
-                        ),
-                      ),
-                    ),
-
-                  // 10. 右下角 WOF 风格快捷键操作指南浮条（可一键折叠成角落 ? 圆钮）
-                  Positioned(
-                    right: 12,
-                    bottom: 12,
-                    child: _ComicShortcutGuideOverlay(
-                      isOverview: _isOverview,
-                      expanded: guideExpanded,
-                      onToggle: (next) {
-                        setState(() => _localGuideExpanded = next);
-                        widget.callbacks.onToggleGuideCard?.call(next);
-                      },
-                    ),
-                  ),
-
-                  // 11. 画布吸管实时取色放大预览浮标
-                  if (_eyedropperActive && _eyedropperHoverViewport != null)
-                    Positioned(
-                      left: (_eyedropperHoverViewport!.dx + 18).clamp(
-                        12.0,
-                        math.max(12.0, size.width - 148),
-                      ),
-                      top: (_eyedropperHoverViewport!.dy - 44).clamp(
-                        12.0,
-                        math.max(12.0, size.height - 48),
-                      ),
-                      child: IgnorePointer(
-                        child: GenFloat(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: 7,
-                                children: [
-                                  Container(
-                                    width: 18,
-                                    height: 18,
-                                    decoration: BoxDecoration(
-                                      color: _eyedropperPreviewColor,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 2,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    ComicColorPresets.toHex(
-                                      _eyedropperPreviewColor,
-                                      includeAlpha: false,
-                                    ),
-                                    style: UiText.mono(
-                                      11.5,
-                                      weight: FontWeight.w600,
-                                      color: c.ink,
-                                    ),
-                                  ),
-                                ],
+                        // 7. 分页精编：左侧竖排 `GenFloat` 工具条（独立 RepaintBoundary 隔离）
+                        if (!_isOverview)
+                          Positioned(
+                            left: 10,
+                            top: 60,
+                            bottom: 60,
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: RepaintBoundary(
+                                child: _buildLeftToolRail(context),
                               ),
                             ),
-                          ],
+                          ),
+
+                        // 8. 底部居中 `GenFloat`（独立 RepaintBoundary 隔离）
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 10,
+                          child: Center(
+                            child: RepaintBoundary(
+                              child: _isOverview
+                                  ? _buildOverviewBottomBar(context)
+                                  : _buildBottomNavBar(context),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-              );
+
+                        // 9. 分页精编：选中元素属性微调浮层（独立 RepaintBoundary 隔离）
+                        if (!_isOverview && activeElement != null)
+                          Positioned(
+                            right: 12,
+                            top: 60,
+                            bottom: 58,
+                            child: Align(
+                              alignment: Alignment.topRight,
+                              child: RepaintBoundary(
+                                child: _ElementPropertyCard(
+                                  element: activeElement,
+                                  fonts: widget.state.fonts,
+                                  textPresets: widget.state.textPresets,
+                                  recentColors: widget.state.recentColors,
+                                  onColorCommitted:
+                                      widget.callbacks.onColorCommitted,
+                                  onPickFromCanvas: (cb) =>
+                                      _startCanvasEyedropper(cb),
+                                  onImportCustomFont:
+                                      widget.callbacks.onImportCustomFont,
+                                  onOpenCustomFontsFolder:
+                                      widget.callbacks.onOpenCustomFontsFolder,
+                                  onRefreshFonts:
+                                      widget.callbacks.onRefreshFonts,
+                                  onDeleteCustomFont:
+                                      widget.callbacks.onDeleteCustomFont,
+                                  onSaveCustomTextPreset:
+                                      widget.callbacks.onSaveCustomTextPreset,
+                                  onDeleteCustomTextPreset:
+                                      widget.callbacks.onDeleteCustomTextPreset,
+                                  onChanged: (next) => widget
+                                      .callbacks
+                                      .onElementUpdated
+                                      ?.call(next, commit: true),
+                                  onDelete: () => widget
+                                      .callbacks
+                                      .onDeleteElement
+                                      ?.call(activeElement.id),
+                                  onEditText: () =>
+                                      _openInlineTextEditor(activeElement),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        // 10. 右下角 WOF 风格快捷键操作指南浮条（独立 RepaintBoundary 隔离）
+                        Positioned(
+                          right: 12,
+                          bottom: 12,
+                          child: RepaintBoundary(
+                            child: _ComicShortcutGuideOverlay(
+                              isOverview: _isOverview,
+                              expanded: guideExpanded,
+                              onToggle: (next) {
+                                setState(() => _localGuideExpanded = next);
+                                widget.callbacks.onToggleGuideCard?.call(next);
+                              },
+                            ),
+                          ),
+                        ),
+
+                        // 11. 画布吸管实时取色放大预览浮标（ValueListenableBuilder 局部更新，0 次重建画布）
+                        if (_eyedropperActive)
+                          ValueListenableBuilder<
+                            ({Offset? viewport, Color color})
+                          >(
+                            valueListenable: _eyedropperPreview,
+                            builder: (context, preview, _) {
+                              final vp = preview.viewport;
+                              if (vp == null) return const SizedBox.shrink();
+                              return Positioned(
+                                left: (vp.dx + 18).clamp(
+                                  12.0,
+                                  math.max(12.0, size.width - 148),
+                                ),
+                                top: (vp.dy - 44).clamp(
+                                  12.0,
+                                  math.max(12.0, size.height - 48),
+                                ),
+                                child: IgnorePointer(
+                                  child: GenFloat(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          spacing: 7,
+                                          children: [
+                                            Container(
+                                              width: 18,
+                                              height: 18,
+                                              decoration: BoxDecoration(
+                                                color: preview.color,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 2,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              ComicColorPresets.toHex(
+                                                preview.color,
+                                                includeAlpha: false,
+                                              ),
+                                              style: UiText.mono(
+                                                11.5,
+                                                weight: FontWeight.w600,
+                                                color: c.ink,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    );
                   },
                 ),
           );
@@ -3214,8 +3408,15 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
                     painter: ComicPagePainter(
                       page: page,
                       decodedImages: widget.state.decodedImages,
+                      decodedImagesRevision: widget.state.decodedImagesRevision,
                       drawPaperShadow: !isDraggingLift,
                       isDarkTheme: c.dark,
+                      imageFilterQuality:
+                          (_isCameraInteracting ||
+                              isDraggingLift ||
+                              screenRect.width < 280.0)
+                          ? FilterQuality.low
+                          : FilterQuality.medium,
                     ),
                   ),
                 ),
@@ -3260,72 +3461,138 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
     );
   }
 
-  Widget _buildActivePageEditLayer(
+  List<Widget> _buildActivePageEditLayers(
     BuildContext context, {
     required UiColors c,
     required ComicOverviewLayout layout,
     required ComicPage page,
+    required Widget staticPageChild,
   }) {
     final origin = _activePageOrigin(layout);
-    return Positioned(
-      left: origin.dx * _scale + _pan.dx,
-      top: origin.dy * _scale + _pan.dy,
-      width: page.width * _scale,
-      height: page.height * _scale,
-      child: IgnorePointer(
-        child: RepaintBoundary(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CustomPaint(
-                painter: ComicPagePainter(
-                  page: page,
+    final tx = origin.dx * _scale + _pan.dx;
+    final ty = origin.dy * _scale + _pan.dy;
+    final pageW = page.width.toDouble();
+    final pageH = page.height.toDouble();
+    final screenW = pageW * _scale;
+    final screenH = pageH * _scale;
+
+    final hasActiveDraft = _draftPanel != null || _draftElement != null;
+    double draftLayerOpacity = 1.0;
+    if (hasActiveDraft) {
+      final draftLayerId = _draftPanel?.layerId ?? _draftElement?.layerId;
+      if (draftLayerId != null) {
+        final match = page.ensureLayers().layers
+            .where((l) => l.id == draftLayerId)
+            .firstOrNull;
+        if (match != null) {
+          draftLayerOpacity = match.opacity;
+        }
+      }
+    }
+
+    return [
+      // Layer 0：静态漫画页（独立 RepaintBoundary + GPU 矩阵变换，平移/缩放/悬停/拖拽期间 0 重绘）
+      Positioned(
+        left: 0,
+        top: 0,
+        width: pageW,
+        height: pageH,
+        child: IgnorePointer(
+          child: Transform(
+            alignment: Alignment.topLeft,
+            transform: Matrix4(
+              _scale, 0.0, 0.0, 0.0,
+              0.0, _scale, 0.0, 0.0,
+              0.0, 0.0, 1.0, 0.0,
+              tx, ty, 0.0, 1.0,
+            ),
+            child: staticPageChild,
+          ),
+        ),
+      ),
+
+      // Layer 0.5：单对象拖拽草稿层（仅在拖动/缩放/旋转/调构图时挂载，低采样高速重绘）
+      if (hasActiveDraft)
+        Positioned(
+          left: tx,
+          top: ty,
+          width: screenW,
+          height: screenH,
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              key: const Key('comic-active-draft-boundary'),
+              child: CustomPaint(
+                painter: ComicSingleDraftPainter(
+                  pageSize: Size(pageW, pageH),
+                  paperColor: Color(page.backgroundColorValue),
                   decodedImages: widget.state.decodedImages,
-                  drawPaperShadow: true,
-                  isDarkTheme: c.dark,
+                  decodedImagesRevision: widget.state.decodedImagesRevision,
+                  draftPanel: _draftPanel,
+                  draftElement: _draftElement,
+                  layerOpacity: draftLayerOpacity,
+                  imageFilterQuality: FilterQuality.low,
+                  onPaintCallback: widget.onDraftLayerPaint,
                 ),
               ),
-              CustomPaint(
-                painter: ComicOverlayPainter(
-                  page: page,
-                  colors: c,
-                  viewportScale: _scale,
-                  activePanelId: widget.state.activePanelId,
-                  activeElementId: widget.state.activeElementId,
-                  generatingPanelId: widget.state.generatingPanelId,
-                  activeSection: widget.state.activeSection,
-                  showGrid: widget.state.showGrid,
-                  showPanelBadges: widget.state.showPanelBadges,
-                  isAdjustingImage: widget.state.isAdjustingImage,
-                  snapGuides: _snapGuides,
-                  cutStart: _cutStart,
-                  cutEnd: _cutEnd,
-                  cutGutter: widget.state.gutter,
-                  cutHoverHit: _cutHoverHit,
-                  draftPanelRect: _draftPanelRect,
-                  draftPanelType: widget.state.activeTool == ComicTool.overlay
-                      ? ComicPanelType.overlay
-                      : ComicPanelType.normal,
-                  liveStroke: _liveStroke,
-                  characterMarkers: widget.state.characterMarkers,
-                  showCharacterMarkers: widget.state.showCharacterMarkers,
-                  draggingCharacterId: _draggingCharId,
-                ),
-              ),
-              if (_tabOverlayActive)
+            ),
+          ),
+        ),
+
+      // Layer 1：交互覆盖层（独立 RepaintBoundary，选框/句柄/切割线/吸附线/手绘/Tab 序号保持矢量锐利）
+      Positioned(
+        left: tx,
+        top: ty,
+        width: screenW,
+        height: screenH,
+        child: IgnorePointer(
+          child: RepaintBoundary(
+            key: const Key('comic-overlay-boundary'),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
                 CustomPaint(
-                  painter: ComicTabPanelOverlayPainter(
+                  painter: ComicOverlayPainter(
                     page: page,
                     colors: c,
                     viewportScale: _scale,
                     activePanelId: widget.state.activePanelId,
+                    activeElementId: widget.state.activeElementId,
+                    generatingPanelId: widget.state.generatingPanelId,
+                    activeSection: widget.state.activeSection,
+                    showGrid: widget.state.showGrid,
+                    showPanelBadges: widget.state.showPanelBadges,
+                    isAdjustingImage: widget.state.isAdjustingImage,
+                    snapGuides: _snapGuides,
+                    cutStart: _cutStart,
+                    cutEnd: _cutEnd,
+                    cutGutter: widget.state.gutter,
+                    cutHoverHit: _cutHoverHit,
+                    draftPanelRect: _draftPanelRect,
+                    draftPanelType: widget.state.activeTool == ComicTool.overlay
+                        ? ComicPanelType.overlay
+                        : ComicPanelType.normal,
+                    liveStroke: _liveStroke,
+                    characterMarkers: widget.state.characterMarkers,
+                    showCharacterMarkers: widget.state.showCharacterMarkers,
+                    draggingCharacterId: _draggingCharId,
+                    onPaintCallback: widget.onOverlayPaint,
                   ),
                 ),
-            ],
+                if (_tabOverlayActive)
+                  CustomPaint(
+                    painter: ComicTabPanelOverlayPainter(
+                      page: page,
+                      colors: c,
+                      viewportScale: _scale,
+                      activePanelId: widget.state.activePanelId,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
-    );
+    ];
   }
 
   // ───────────────────────── 总览模式顶部 / 底部 `GenFloat` ─────────────────────────
@@ -3458,13 +3725,16 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
             mainAxisSize: MainAxisSize.min,
             spacing: 5,
             children: [
-              Text(
-                '${(_scale * 100).round()}%',
-                style: UiText.mono(
-                  11.5,
-                  weight: FontWeight.w600,
-                  color: c.ink,
-                  height: 1.0,
+              ValueListenableBuilder<int>(
+                valueListenable: _cameraTick,
+                builder: (_, _, _) => Text(
+                  '${(_scale * 100).round()}%',
+                  style: UiText.mono(
+                    11.5,
+                    weight: FontWeight.w600,
+                    color: c.ink,
+                    height: 1.0,
+                  ),
                 ),
               ),
               Text('自适应全部', style: UiText.sans(11.5, color: c.muted)),
@@ -3724,13 +3994,16 @@ class _ComicCanvasViewState extends State<ComicCanvasView>
             padding: const EdgeInsets.symmetric(horizontal: 7),
             tooltip: '点击自适应居中 (Ctrl+0)',
             onTap: () => _fitCurrentMode(fitAll: true),
-            child: Text(
-              '${(_scale * 100).round()}%',
-              style: UiText.mono(
-                11.5,
-                weight: FontWeight.w600,
-                color: c.ink,
-                height: 1.0,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _cameraTick,
+              builder: (_, _, _) => Text(
+                '${(_scale * 100).round()}%',
+                style: UiText.mono(
+                  11.5,
+                  weight: FontWeight.w600,
+                  color: c.ink,
+                  height: 1.0,
+                ),
               ),
             ),
           ),

@@ -45,8 +45,15 @@ class ComicFontLibraryState {
   final String searchQuery;
   final String? customFolderPath;
 
-  /// 全量去重后的字体列表（优先级：内置漫画/仿Claude 16 族 -> WOF 原生/Google -> 自定义 -> 系统字体）。
-  List<ComicFontOption> get allFonts {
+  static final Expando<List<ComicFontOption>> _allFontsCache =
+      Expando<List<ComicFontOption>>('comicFontAllFonts');
+  static final Expando<List<ComicTextStylePreset>> _allPresetsCache =
+      Expando<List<ComicTextStylePreset>>('comicFontAllPresets');
+
+  /// 全量去重后的字体列表（同实例记忆化；优先级：内置漫画/仿Claude 16 族 -> WOF 原生/Google -> 自定义 -> 系统字体）。
+  List<ComicFontOption> get allFonts => _allFontsCache[this] ??= _buildAllFonts();
+
+  List<ComicFontOption> _buildAllFonts() {
     final seen = <String>{};
     final out = <ComicFontOption>[];
     void addUnique(Iterable<ComicFontOption> source) {
@@ -61,7 +68,7 @@ class ComicFontLibraryState {
     addUnique(wofBuiltinFonts);
     addUnique(customFonts);
     addUnique(systemFonts);
-    return out;
+    return List<ComicFontOption>.unmodifiable(out);
   }
 
   /// 当前分组 + 搜索词过滤后的字体列表（搜索词非空时自动跨全部分组检索）。
@@ -88,11 +95,12 @@ class ComicFontLibraryState {
     return counts;
   }
 
-  /// 全部一键文字样式预设（用户自定义置顶 + 16 套内置预设）。
-  List<ComicTextStylePreset> get allPresets => <ComicTextStylePreset>[
-    ...customPresets,
-    ...builtinPresets,
-  ];
+  /// 全部一键文字样式预设（同实例记忆化；用户自定义置顶 + 16 套内置预设）。
+  List<ComicTextStylePreset> get allPresets => _allPresetsCache[this] ??=
+      List<ComicTextStylePreset>.unmodifiable(<ComicTextStylePreset>[
+        ...customPresets,
+        ...builtinPresets,
+      ]);
 
   ComicFontOption? findByFamily(String family) {
     final target = family.trim().toLowerCase();

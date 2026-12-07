@@ -1,12 +1,134 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart' show Characters;
 
 import '../../data/models/comic/comic_models.dart';
 import 'comic_geometry.dart';
+
+/// 漫画排版文字 `ui.Picture` 缓存键（独立于绝对屏幕坐标，拖拽移动元素时 100% 命中缓存）。
+final class _ComicTextPictureKey {
+  const _ComicTextPictureKey({
+    required this.jitterSeed,
+    required this.text,
+    required this.fontFamily,
+    required this.fontSizeQ,
+    required this.lineHeightQ,
+    required this.fontWeightValue,
+    required this.italic,
+    required this.slantDegQ,
+    required this.letterSpacingQ,
+    required this.scaleXQ,
+    required this.textAlign,
+    required this.writingMode,
+    required this.tateChuYoko,
+    required this.textColorValue,
+    required this.textStrokeColorValue,
+    required this.textStrokeWidthQ,
+    required this.glowEnabled,
+    required this.glowColorValue,
+    required this.glowBlurRadiusQ,
+    required this.glowOffsetXQ,
+    required this.glowOffsetYQ,
+    required this.jitterAmountQ,
+    required this.textBgColorValue,
+    required this.drawBackground,
+    required this.widthQ,
+    required this.heightQ,
+  });
+
+  final int jitterSeed;
+  final String text;
+  final String fontFamily;
+  final int fontSizeQ;
+  final int lineHeightQ;
+  final int fontWeightValue;
+  final bool italic;
+  final int slantDegQ;
+  final int letterSpacingQ;
+  final int scaleXQ;
+  final TextAlign textAlign;
+  final ComicWritingMode writingMode;
+  final bool tateChuYoko;
+  final int textColorValue;
+  final int textStrokeColorValue;
+  final int textStrokeWidthQ;
+  final bool glowEnabled;
+  final int glowColorValue;
+  final int glowBlurRadiusQ;
+  final int glowOffsetXQ;
+  final int glowOffsetYQ;
+  final int jitterAmountQ;
+  final int? textBgColorValue;
+  final bool drawBackground;
+  final int widthQ;
+  final int heightQ;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _ComicTextPictureKey &&
+          jitterSeed == other.jitterSeed &&
+          text == other.text &&
+          fontFamily == other.fontFamily &&
+          fontSizeQ == other.fontSizeQ &&
+          lineHeightQ == other.lineHeightQ &&
+          fontWeightValue == other.fontWeightValue &&
+          italic == other.italic &&
+          slantDegQ == other.slantDegQ &&
+          letterSpacingQ == other.letterSpacingQ &&
+          scaleXQ == other.scaleXQ &&
+          textAlign == other.textAlign &&
+          writingMode == other.writingMode &&
+          tateChuYoko == other.tateChuYoko &&
+          textColorValue == other.textColorValue &&
+          textStrokeColorValue == other.textStrokeColorValue &&
+          textStrokeWidthQ == other.textStrokeWidthQ &&
+          glowEnabled == other.glowEnabled &&
+          glowColorValue == other.glowColorValue &&
+          glowBlurRadiusQ == other.glowBlurRadiusQ &&
+          glowOffsetXQ == other.glowOffsetXQ &&
+          glowOffsetYQ == other.glowOffsetYQ &&
+          jitterAmountQ == other.jitterAmountQ &&
+          textBgColorValue == other.textBgColorValue &&
+          drawBackground == other.drawBackground &&
+          widthQ == other.widthQ &&
+          heightQ == other.heightQ;
+
+  @override
+  int get hashCode => Object.hashAll([
+    jitterSeed,
+    text,
+    fontFamily,
+    fontSizeQ,
+    lineHeightQ,
+    fontWeightValue,
+    italic,
+    slantDegQ,
+    letterSpacingQ,
+    scaleXQ,
+    textAlign,
+    writingMode,
+    tateChuYoko,
+    textColorValue,
+    textStrokeColorValue,
+    textStrokeWidthQ,
+    glowEnabled,
+    glowColorValue,
+    glowBlurRadiusQ,
+    glowOffsetXQ,
+    glowOffsetYQ,
+    jitterAmountQ,
+    textBgColorValue,
+    drawBackground,
+    widthQ,
+    heightQ,
+  ]);
+}
 
 /// 漫画页纯 Canvas 渲染引擎。
 ///
@@ -449,18 +571,129 @@ abstract final class ComicPageRenderEngine {
     return result;
   }
 
+  static const int _maxTextPictureEntries = 192;
+  static final LinkedHashMap<_ComicTextPictureKey, ui.Picture>
+  _textPictureCache = LinkedHashMap<_ComicTextPictureKey, ui.Picture>();
+
+  static int _debugTextCacheHits = 0;
+  static int _debugTextCacheMisses = 0;
+
+  @visibleForTesting
+  static int get debugTextCacheHits => _debugTextCacheHits;
+
+  @visibleForTesting
+  static int get debugTextCacheMisses => _debugTextCacheMisses;
+
+  @visibleForTesting
+  static int get debugTextCacheSize => _textPictureCache.length;
+
+  /// 清空文字渲染 `ui.Picture` 缓存并释放原生资源。
+  static void clearTextRenderCache() {
+    for (final pic in _textPictureCache.values) {
+      pic.dispose();
+    }
+    _textPictureCache.clear();
+  }
+
+  @visibleForTesting
+  static void resetDebugMetrics() {
+    _debugTextCacheHits = 0;
+    _debugTextCacheMisses = 0;
+  }
+
   /// 权威漫画排字渲染入口（画布 `ComicPagePainter` 与离线导出 1:1 共享）。
   ///
   /// 完整支持：字重、斜体、倾斜角 `slantDeg`、横纵缩放 `scaleX`、字距、行距、圆角底衬块、
   /// 多层柔光白晕/投影、外描边、确定性伪随机颤音抖动，以及日漫竖排标点旋转与纵中横。
+  /// 内置有界 LRU `ui.Picture` 缓存：静止/平移/拖拽中同样式文字 0 次 `TextPainter.layout()`。
   static void paintComicText(
     Canvas canvas,
     ComicElement element,
     Rect avail, {
     bool drawBackground = false,
+    bool useCache = true,
   }) {
     if (element.text.isEmpty || avail.width <= 0 || avail.height <= 0) return;
 
+    if (!useCache) {
+      _paintComicTextDirect(
+        canvas,
+        element,
+        avail,
+        drawBackground: drawBackground,
+      );
+      return;
+    }
+
+    final key = _ComicTextPictureKey(
+      jitterSeed: element.jitterAmount > 0.001 ? element.id.hashCode : 0,
+      text: element.text,
+      fontFamily: element.fontFamily,
+      fontSizeQ: (element.fontSize * 10).round(),
+      lineHeightQ: (element.lineHeight * 100).round(),
+      fontWeightValue: element.fontWeightValue,
+      italic: element.italic,
+      slantDegQ: (element.slantDeg * 10).round(),
+      letterSpacingQ: (element.letterSpacing * 10).round(),
+      scaleXQ: (element.scaleX * 100).round(),
+      textAlign: element.textAlign,
+      writingMode: element.writingMode,
+      tateChuYoko: element.tateChuYoko,
+      textColorValue: element.textColorValue,
+      textStrokeColorValue: element.textStrokeColorValue,
+      textStrokeWidthQ: (element.textStrokeWidth * 10).round(),
+      glowEnabled: element.glowEnabled,
+      glowColorValue: element.glowColorValue,
+      glowBlurRadiusQ: (element.glowBlurRadius * 10).round(),
+      glowOffsetXQ: (element.glowOffsetX * 10).round(),
+      glowOffsetYQ: (element.glowOffsetY * 10).round(),
+      jitterAmountQ: (element.jitterAmount * 10).round(),
+      textBgColorValue: drawBackground ? element.textBgColorValue : null,
+      drawBackground: drawBackground,
+      widthQ: (avail.width * 2).round(),
+      heightQ: (avail.height * 2).round(),
+    );
+
+    final cached = _textPictureCache.remove(key);
+    if (cached != null) {
+      _textPictureCache[key] = cached;
+      _debugTextCacheHits++;
+      canvas.save();
+      canvas.translate(avail.left, avail.top);
+      canvas.drawPicture(cached);
+      canvas.restore();
+      return;
+    }
+
+    _debugTextCacheMisses++;
+    final recorder = ui.PictureRecorder();
+    final localRect = Rect.fromLTWH(0, 0, avail.width, avail.height);
+    final recCanvas = Canvas(recorder);
+    _paintComicTextDirect(
+      recCanvas,
+      element,
+      localRect,
+      drawBackground: drawBackground,
+    );
+    final picture = recorder.endRecording();
+    _textPictureCache[key] = picture;
+    while (_textPictureCache.length > _maxTextPictureEntries) {
+      final oldestKey = _textPictureCache.keys.first;
+      _textPictureCache.remove(oldestKey)?.dispose();
+    }
+
+    canvas.save();
+    canvas.translate(avail.left, avail.top);
+    canvas.drawPicture(picture);
+    canvas.restore();
+  }
+
+  static void _paintComicTextDirect(
+    Canvas canvas,
+    ComicElement element,
+    Rect avail, {
+    required bool drawBackground,
+  }) {
     if (drawBackground && element.textBgColorValue != null) {
       final radius = math.min(
         12.0,
@@ -525,6 +758,7 @@ abstract final class ComicPageRenderEngine {
           textDirection: TextDirection.ltr,
         )..layout(maxWidth: maxWidth);
         haloStroke.paint(canvas, glowOffset);
+        haloStroke.dispose();
 
         final haloFill = TextPainter(
           text: TextSpan(
@@ -543,6 +777,7 @@ abstract final class ComicPageRenderEngine {
           textDirection: TextDirection.ltr,
         )..layout(maxWidth: maxWidth);
         haloFill.paint(canvas, glowOffset);
+        haloFill.dispose();
       }
     }
 
@@ -564,6 +799,7 @@ abstract final class ComicPageRenderEngine {
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: maxWidth);
       strokePainter.paint(canvas, offset);
+      strokePainter.dispose();
     }
 
     // 3. 主填充
@@ -576,6 +812,7 @@ abstract final class ComicPageRenderEngine {
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: maxWidth);
     fillPainter.paint(canvas, offset);
+    fillPainter.dispose();
   }
 
   static void _applySlantAndScaleX(
@@ -623,17 +860,20 @@ abstract final class ComicPageRenderEngine {
         textAlign: element.textAlign,
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: effectiveMaxWidth);
+      final probeW = probe.width;
+      final probeH = probe.height;
+      probe.dispose();
 
-      final visualW = probe.width * scaleX;
-      final dy = avail.top + (avail.height - probe.height) / 2.0;
+      final visualW = probeW * scaleX;
+      final dy = avail.top + (avail.height - probeH) / 2.0;
       final visualDx = switch (element.textAlign) {
         TextAlign.left || TextAlign.start => avail.left,
         TextAlign.right || TextAlign.end => avail.right - visualW,
         _ => avail.left + (avail.width - visualW) / 2.0,
       };
-      final pivot = Offset(visualDx + visualW / 2.0, dy + probe.height / 2.0);
+      final pivot = Offset(visualDx + visualW / 2.0, dy + probeH / 2.0);
       final paintOrigin = Offset(
-        pivot.dx - probe.width / 2.0,
+        pivot.dx - probeW / 2.0,
         dy,
       );
 
@@ -656,7 +896,7 @@ abstract final class ComicPageRenderEngine {
     final jitter = element.jitterAmount.clamp(0.0, 12.0);
     final lineStep = element.fontSize * element.lineHeight;
     final paragraphs = element.text.replaceAll('\r\n', '\n').split('\n');
-    final wrappedLines = <List<({String ch, double width})>>[];
+    final wrappedLines = <List<({String ch, double width, double height})>>[];
 
     for (final para in paragraphs) {
       final chars = Characters(para).toList();
@@ -664,7 +904,7 @@ abstract final class ComicPageRenderEngine {
         wrappedLines.add(const []);
         continue;
       }
-      var currentLine = <({String ch, double width})>[];
+      var currentLine = <({String ch, double width, double height})>[];
       var lineW = 0.0;
       for (final ch in chars) {
         final tp = TextPainter(
@@ -672,12 +912,14 @@ abstract final class ComicPageRenderEngine {
           textDirection: TextDirection.ltr,
         )..layout();
         final adv = tp.width;
+        final charH = tp.height;
+        tp.dispose();
         if (currentLine.isNotEmpty && lineW + adv > effectiveMaxWidth) {
           wrappedLines.add(currentLine);
-          currentLine = [(ch: ch, width: adv)];
+          currentLine = [(ch: ch, width: adv, height: charH)];
           lineW = adv;
         } else {
-          currentLine.add((ch: ch, width: adv));
+          currentLine.add((ch: ch, width: adv, height: charH));
           lineW += adv;
         }
       }
@@ -710,11 +952,6 @@ abstract final class ComicPageRenderEngine {
         final jRot = _jitterHash(seed, 3) * (jitter / 12.0) * 0.18;
         charCounter++;
 
-        final tp = TextPainter(
-          text: TextSpan(text: item.ch, style: baseStyle),
-          textDirection: TextDirection.ltr,
-        )..layout();
-
         canvas.save();
         canvas.translate(cx + jx, cy + jy);
         canvas.rotate(jRot);
@@ -734,7 +971,7 @@ abstract final class ComicPageRenderEngine {
           baseStyle: baseStyle,
           element: element,
           textAlign: TextAlign.center,
-          offset: Offset(-tp.width / 2.0, -tp.height / 2.0),
+          offset: Offset(-item.width / 2.0, -item.height / 2.0),
         );
         canvas.restore();
 
@@ -830,6 +1067,9 @@ abstract final class ComicPageRenderEngine {
           text: TextSpan(text: ch, style: unitStyle),
           textDirection: TextDirection.ltr,
         )..layout();
+        final probeW = probe.width;
+        final probeH = probe.height;
+        probe.dispose();
 
         canvas.save();
         canvas.translate(cellCenter.dx + jx, cellCenter.dy + jy);
@@ -845,8 +1085,8 @@ abstract final class ComicPageRenderEngine {
         }
         if (unit.isTateChuYoko) {
           // 纵中横在单格内端正横排，超宽时轻微压宽防撞列
-          final fitX = probe.width > fontSize * 0.96
-              ? (fontSize * 0.96) / probe.width
+          final fitX = probeW > fontSize * 0.96
+              ? (fontSize * 0.96) / probeW
               : 1.0;
           canvas.scale(fitX * scaleX, 1.0);
         } else {
@@ -865,7 +1105,7 @@ abstract final class ComicPageRenderEngine {
           baseStyle: unitStyle,
           element: element,
           textAlign: TextAlign.center,
-          offset: Offset(-probe.width / 2.0, -probe.height / 2.0),
+          offset: Offset(-probeW / 2.0, -probeH / 2.0),
         );
         canvas.restore();
       }

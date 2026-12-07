@@ -88,6 +88,7 @@ class BezierNode {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is BezierNode &&
       x == other.x &&
       y == other.y &&
@@ -228,6 +229,7 @@ class SpeechBubbleSpec {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is SpeechBubbleSpec &&
       preset == other.preset &&
       _deepEq.equals(customContours, other.customContours) &&
@@ -340,6 +342,7 @@ class ComicLayer {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicLayer &&
       id == other.id &&
       name == other.name &&
@@ -550,6 +553,7 @@ class ComicPanel {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicPanel &&
       id == other.id &&
       name == other.name &&
@@ -1014,6 +1018,7 @@ class ComicElement {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicElement &&
       id == other.id &&
       kind == other.kind &&
@@ -1187,6 +1192,7 @@ class ComicStroke {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicStroke &&
       id == other.id &&
       layerId == other.layerId &&
@@ -1242,6 +1248,7 @@ class ComicFontAsset {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicFontAsset &&
       id == other.id &&
       family == other.family &&
@@ -1303,6 +1310,7 @@ class ComicTemplatePanel {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicTemplatePanel &&
       type == other.type &&
       borderWidth == other.borderWidth &&
@@ -1684,6 +1692,7 @@ class ComicPage {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicPage &&
       id == other.id &&
       title == other.title &&
@@ -1893,6 +1902,7 @@ class ComicProject {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ComicProject &&
       id == other.id &&
       title == other.title &&

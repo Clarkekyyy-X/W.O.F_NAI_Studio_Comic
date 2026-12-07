@@ -111,6 +111,21 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
   bool _showCharacterMarkers = false;
   String? _lastPersistedProjectId;
 
+  // 贴纸与外部素材站映射结果记忆化缓存（避免 157 枚贴纸在无关重建时反复 map 分配）
+  Object? _cachedStickerItemsRef;
+  Object? _cachedStickerFavsRef;
+  bool? _cachedStickerShowMature;
+  List<ComicStickerViewItem> _cachedMappedStickers = const [];
+  Object? _cachedExternalSourceRef;
+  List<ComicExternalStickerSource> _cachedMappedExternalSources = const [];
+
+  // 图片预取防重复签名缓存
+  String? _lastPrefetchProjectId;
+  bool? _lastPrefetchOverview;
+  Object? _lastPrefetchPageRef;
+  Object? _lastPrefetchPagesRef;
+  int? _lastPrefetchAssetRev;
+
   late final ComicDecodedImageCache _imageCache;
 
   @override
@@ -119,9 +134,8 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
     _loadLayoutPreferences();
     _imageCache = ComicDecodedImageCache(
       projectRepository: ref.read(comicProjectRepositoryProvider),
-      onUpdated: () {
-        if (mounted) setState(() {});
-      },
+      // 解码完成通过 `_imageCache.revisionListenable` 局部刷新画布与右抽屉，避免整页 setState 重建左栏
+      onUpdated: () {},
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -973,8 +987,14 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
   }
 
   List<ComicStickerViewItem> _mapStickers(ComicStickerLibraryState st) {
-    return [
-      for (final item in st.allItems)
+    final sourceItems = st.allItems;
+    if (identical(_cachedStickerItemsRef, sourceItems) &&
+        identical(_cachedStickerFavsRef, st.favoriteIds) &&
+        _cachedStickerShowMature == st.showMatureEffects) {
+      return _cachedMappedStickers;
+    }
+    final mapped = List<ComicStickerViewItem>.unmodifiable([
+      for (final item in sourceItems)
         if (st.showMatureEffects || !item.isMature)
           ComicStickerViewItem(
             id: item.id,
@@ -995,14 +1015,23 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
             tags: item.tags,
             isFavorite: st.isFavorite(item.id),
           ),
-    ];
+    ]);
+    _cachedStickerItemsRef = sourceItems;
+    _cachedStickerFavsRef = st.favoriteIds;
+    _cachedStickerShowMature = st.showMatureEffects;
+    _cachedMappedStickers = mapped;
+    return mapped;
   }
 
   List<ComicExternalStickerSource> _mapExternalSources(
     ComicStickerLibraryState st,
   ) {
-    return [
-      for (final src in st.allExternalSources)
+    final sourceList = st.allExternalSources;
+    if (identical(_cachedExternalSourceRef, sourceList)) {
+      return _cachedMappedExternalSources;
+    }
+    final mapped = List<ComicExternalStickerSource>.unmodifiable([
+      for (final src in sourceList)
         ComicExternalStickerSource(
           id: src.id,
           name: src.name,
@@ -1011,7 +1040,37 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
           license: src.license,
           tags: src.tags,
         ),
-    ];
+    ]);
+    _cachedExternalSourceRef = sourceList;
+    _cachedMappedExternalSources = mapped;
+    return mapped;
+  }
+
+  void _prefetchImagesIfNeeded({
+    required String projectId,
+    required bool isOverviewMode,
+    required ComicPage page,
+    required List<ComicPage> pages,
+    required int assetRevision,
+  }) {
+    if (_lastPrefetchProjectId == projectId &&
+        _lastPrefetchOverview == isOverviewMode &&
+        _lastPrefetchAssetRev == assetRevision &&
+        (isOverviewMode
+            ? identical(_lastPrefetchPagesRef, pages)
+            : identical(_lastPrefetchPageRef, page))) {
+      return;
+    }
+    _lastPrefetchProjectId = projectId;
+    _lastPrefetchOverview = isOverviewMode;
+    _lastPrefetchPageRef = page;
+    _lastPrefetchPagesRef = pages;
+    _lastPrefetchAssetRev = assetRevision;
+    if (isOverviewMode) {
+      _imageCache.prefetchForPages(projectId, pages);
+    } else {
+      _imageCache.prefetchForPage(projectId, page);
+    }
   }
 
   // ==================== 画布回调实现 ====================
@@ -1177,23 +1236,786 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
     );
   }
 
-  // ==================== Build ====================
+  // ==================== Build（三栏独立 Consumer + 细粒度 select 隔离） ====================
+
+  List<ComicCharacterMarker> _buildCharacterMarkers(ComicPanel? selectedPanel) {
+    if (selectedPanel == null ||
+        selectedPanel.genConfig.characterConfig.globalAiChoice) {
+      return const <ComicCharacterMarker>[];
+    }
+    final chars = selectedPanel.genConfig.characterConfig.characters;
+    if (chars.isEmpty) return const <ComicCharacterMarker>[];
+    return [
+      for (var i = 0; i < chars.length; i++)
+        () {
+          final role = chars[i];
+          final pos = selectedPanel.genConfig.characterConfig.resolvePosition(
+            role,
+          );
+          return ComicCharacterMarker(
+            id: role.id,
+            index: i,
+            label: role.customName.isNotEmpty ? role.customName : '角色 ${i + 1}',
+            position: Offset(pos.column, pos.row),
+            enabled: role.enabled,
+            gender: role.gender.name,
+          );
+        }(),
+    ];
+  }
+
+  Widget _buildLeftPanelColumn({
+    required double width,
+    required bool channelActive,
+  }) {
+    return Consumer(
+      builder: (context, cRef, _) {
+        final c = context.ui;
+        final leftSlice = cRef.watch(
+          comicWorkspaceProvider.select(
+            (s) => (
+              projectId: s.project?.id,
+              pageId: s.displayPage?.id,
+              panels: s.displayPage?.panels,
+              layers: s.displayPage?.layers,
+              selectedPanel: s.selectedPanel,
+              selectedPanelNumber: s.selectedPanelNumber,
+            ),
+          ),
+        );
+        final projectId = leftSlice.projectId;
+        final pageId = leftSlice.pageId;
+        final panels = leftSlice.panels;
+        final layers = leftSlice.layers;
+        if (projectId == null ||
+            pageId == null ||
+            panels == null ||
+            layers == null) {
+          return SizedBox(width: width);
+        }
+
+        final wsNotifier = cRef.read(comicWorkspaceProvider.notifier);
+        final genState = cRef.watch(comicGenerationOrchestratorProvider);
+        final genNotifier = cRef.read(
+          comicGenerationOrchestratorProvider.notifier,
+        );
+        final subscription = cRef.watch(
+          subscriptionNotifierProvider.select((s) => s.subscription),
+        );
+        final isAuthenticated = cRef.watch(
+          authNotifierProvider.select((a) => a.isAuthenticated),
+        );
+        final mainGenBusy = cRef.watch(
+          imageGenerationNotifierProvider.select((s) => s.isGenerating),
+        );
+
+        final selectedPanel = leftSlice.selectedPanel;
+        final activePanelNumber = leftSlice.selectedPanelNumber;
+        final isOpus = subscription?.isOpus ?? false;
+        final opusExhausted = subscription?.isOpusUsageExhausted ?? false;
+        final anlasBalance = subscription?.anlasBalance;
+
+        ComicResolutionRecommendation? recommendation;
+        if (selectedPanel != null) {
+          recommendation = recommendPanelResolution(
+            panelBounds(selectedPanel.points),
+            model: selectedPanel.genConfig.imageParams.model,
+            preferOpusFree: isOpus,
+            isOpus: isOpus,
+            opusUsageExhausted: opusExhausted,
+            steps: selectedPanel.genConfig.imageParams.steps,
+            smea: selectedPanel.genConfig.imageParams.smea,
+            smeaDyn: selectedPanel.genConfig.imageParams.smeaDyn,
+          );
+        }
+
+        final contextBarData = ComicPanelContextBarData(
+          panels: panels,
+          activePanelId: selectedPanel?.id,
+          activePanelNumber: activePanelNumber,
+          recommendation: recommendation,
+          currentWidth: selectedPanel?.genConfig.imageParams.width ?? 832,
+          currentHeight: selectedPanel?.genConfig.imageParams.height ?? 1216,
+          isOpus: isOpus,
+          generatingPanelId: genState.activeTask?.panelId,
+        );
+
+        final singleCost = selectedPanel != null
+            ? _estimateSinglePanelCost(selectedPanel)
+            : null;
+        final editableLayers = layers
+            .where((l) => l.visible && !l.locked)
+            .map((l) => l.id)
+            .toSet();
+        final pageQueuePanels = panels
+            .where((p) => editableLayers.contains(p.layerId))
+            .toList();
+        final pageEstimatedCost = pageQueuePanels.fold<int>(
+          0,
+          (sum, p) => sum + _estimateSinglePanelCost(p),
+        );
+
+        ComicGenerateRunState runState;
+        String? blockedReason;
+        if (genState.status == ComicGenerationStatus.runningSingle) {
+          runState = ComicGenerateRunState.generatingPanel;
+        } else if (genState.status == ComicGenerationStatus.runningPage ||
+            genState.status == ComicGenerationStatus.cancelling) {
+          runState = ComicGenerateRunState.generatingPage;
+        } else if (genState.status == ComicGenerationStatus.waitingCooldown) {
+          runState = ComicGenerateRunState.cooldown;
+        } else if (mainGenBusy) {
+          runState = ComicGenerateRunState.blocked;
+          blockedReason = '主生图运行中';
+        } else if (!isAuthenticated) {
+          runState = ComicGenerateRunState.blocked;
+          blockedReason = '请先登录 NovelAI';
+        } else if (selectedPanel == null) {
+          runState = ComicGenerateRunState.blocked;
+          blockedReason = '请先选择分镜格';
+        } else if (selectedPanel.genConfig.imageParams.prompt.trim().isEmpty &&
+            !selectedPanel.genConfig.characterConfig.characters.any(
+              (ch) => ch.enabled && ch.prompt.trim().isNotEmpty,
+            )) {
+          runState = ComicGenerateRunState.blocked;
+          blockedReason = '请输入分镜提示词';
+        } else {
+          runState = ComicGenerateRunState.ready;
+        }
+
+        final bottomBarData = ComicGenerateBottomBarData(
+          state: runState,
+          activePanelNumber: activePanelNumber,
+          singlePanelCost: singleCost,
+          singlePanelInsufficient:
+              singleCost != null &&
+              anlasBalance != null &&
+              anlasBalance < singleCost,
+          blockedReason: blockedReason,
+          cooldownSeconds: genState.cooldownRemainingSeconds,
+          singleProgress: genState.activeTask?.progress,
+          pageQueueCount: pageQueuePanels.length,
+          pageEstimatedTotalCost: pageEstimatedCost,
+          pageProgress: genState.isPageSequence
+              ? ComicPageGenerationProgress(
+                  currentIndex: math.max(0, genState.queueIndex - 1),
+                  totalPanels: genState.queueTotal,
+                  currentPanelNumber: genState.activeTask?.panelNumber ?? 1,
+                  currentPanelId: genState.activeTask?.panelId,
+                  completedPanelIds: List<String>.generate(
+                    genState.completedCount,
+                    (i) => 'done_$i',
+                  ),
+                )
+              : null,
+        );
+
+        final bottomBar = ComicGenerateBottomBar(
+          data: bottomBarData,
+          onGeneratePanel: () => _run(_generateSelectedPanel),
+          onStopPanel: genNotifier.cancel,
+          onGenerateAllPage: () => _run(_generateAllPanelsInPage),
+          onStopAllPage: genNotifier.cancel,
+        );
+
+        final hasCustomCharPositions =
+            selectedPanel != null &&
+            !selectedPanel.genConfig.characterConfig.globalAiChoice &&
+            selectedPanel.genConfig.characterConfig.characters.isNotEmpty;
+
+        return GenPanelSurface(
+          key: const Key('comic-left-panel'),
+          width: width,
+          enabled: channelActive,
+          border: Border(right: BorderSide(color: c.line)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ComicPanelContextBar(
+                data: contextBarData,
+                onSelectPanel: wsNotifier.selectPanel,
+                onApplyRecommendedResolution: selectedPanel == null
+                    ? null
+                    : (rw, rh) => wsNotifier.updatePanelGenConfig(
+                        selectedPanel.id,
+                        (cfg) => cfg.copyWith(
+                          imageParams: cfg.imageParams.copyWith(
+                            width: rw,
+                            height: rh,
+                          ),
+                        ),
+                      ),
+                onAddPanel: _handleAddQuickPanel,
+              ),
+              if (selectedPanel != null && selectedPanel.hasImage)
+                _PanelQuickActionStrip(
+                  saveCopyToMainGallery: genState.saveCopyToMainGallery,
+                  onToggleAutoCopy: genNotifier.setSaveCopyToMainGallery,
+                  onSaveToMainGallery: () =>
+                      _run(_saveSelectedPanelToMainGallery),
+                  showCharacterMarkers: _showCharacterMarkers,
+                  hasCustomCharPositions: hasCustomCharPositions,
+                  onToggleCharacterMarkers: () => setState(
+                    () => _showCharacterMarkers = !_showCharacterMarkers,
+                  ),
+                ),
+              Expanded(
+                child: selectedPanel != null
+                    ? ComicPanelEditorWiring(
+                        projectId: projectId,
+                        pageId: pageId,
+                        panel: selectedPanel,
+                        projectRepository: cRef.read(
+                          comicProjectRepositoryProvider,
+                        ),
+                        onUpdateConfig: (updater) =>
+                            wsNotifier.updatePanelGenConfig(
+                              selectedPanel.id,
+                              updater,
+                              projectId: projectId,
+                              pageId: pageId,
+                            ),
+                        onCollapseLeft: () => setState(() => _leftOpen = false),
+                        dockOpen: _dockOpen,
+                        onDockOpenChanged: (open) =>
+                            setState(() => _dockOpen = open),
+                        bottom: bottomBar,
+                        onGenerateSingle: () => _run(_generateSelectedPanel),
+                        onStopGeneration: genNotifier.cancel,
+                        isGenerating: genState.isRunning,
+                        generationProgress: genState.activeTask?.progress,
+                      )
+                    : Column(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 10,
+                                children: [
+                                  Text(
+                                    '在画布上选择或新建一个分镜格',
+                                    style: UiText.sans(13, color: c.muted),
+                                  ),
+                                  UiPressable(
+                                    onTap: _handleAddQuickPanel,
+                                    builder: (ctx, hover) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: hover ? c.hover : c.control,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: c.line),
+                                      ),
+                                      child: Text(
+                                        '+ 新建分镜格',
+                                        style: UiText.sans(
+                                          12.5,
+                                          weight: FontWeight.w600,
+                                          color: c.ink,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          bottomBar,
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBlocksDockColumn({
+    required double width,
+    required bool channelActive,
+  }) {
+    return Consumer(
+      builder: (context, cRef, _) {
+        final c = context.ui;
+        final dockSlice = cRef.watch(
+          comicWorkspaceProvider.select(
+            (s) => (
+              projectId: s.project?.id,
+              pageId: s.displayPage?.id,
+              selectedPanel: s.selectedPanel,
+            ),
+          ),
+        );
+        final projectId = dockSlice.projectId;
+        final pageId = dockSlice.pageId;
+        final selectedPanel = dockSlice.selectedPanel;
+        if (projectId == null || pageId == null || selectedPanel == null) {
+          return const SizedBox.shrink();
+        }
+        return GenPanelSurface(
+          key: const Key('comic-blocks-dock'),
+          width: width,
+          enabled: channelActive,
+          border: Border(right: BorderSide(color: c.line)),
+          child: BlocksDockWiring(
+            fallbackScope: ComicPanelPillScopes.main(
+              projectId,
+              pageId,
+              selectedPanel.id,
+            ),
+            onInsert: (id) => _insertBlockIntoComicScope(
+              id,
+              projectId,
+              pageId,
+              selectedPanel,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCenterCanvasColumn({
+    required double outsideRightWidth,
+    required bool channelActive,
+    required String? activeChannelLabel,
+  }) {
+    return Expanded(
+      key: const Key('comic-canvas-host'),
+      child: Consumer(
+        builder: (context, cRef, _) {
+          final canvasSlice = cRef.watch(
+            comicWorkspaceProvider.select(
+              (s) => (
+                projectId: s.project?.id,
+                pages: s.project?.pages,
+                page: s.displayPage,
+                viewMode: s.viewMode,
+                overviewColumns: s.overviewColumns,
+                selectedPanelId: s.selectedPanelId,
+                selectedElementId: s.selectedElementId,
+                selectedPanel: s.selectedPanel,
+                activeLayerId: s.activeLayerId,
+                activeSection: s.activeSection,
+                activeTool: s.activeTool,
+                cutGutter: s.cutGutter,
+                brushColorValue: s.brushColorValue,
+                brushWidth: s.brushWidth,
+                mirrorTemplateForRtl: s.mirrorTemplateForRtl,
+                canUndo: s.canUndo,
+                canRedo: s.canRedo,
+                isSaving: s.isSaving,
+                isDirty: s.isDirty,
+                assetRevision: s.assetRevision,
+              ),
+            ),
+          );
+          final projectId = canvasSlice.projectId;
+          final pages = canvasSlice.pages;
+          final page = canvasSlice.page;
+          if (projectId == null || pages == null || page == null) {
+            return const SizedBox.shrink();
+          }
+
+          final wsNotifier = cRef.read(comicWorkspaceProvider.notifier);
+          final fontNotifier = cRef.read(comicFontProvider.notifier);
+          final generatingPanelId = cRef.watch(
+            comicGenerationOrchestratorProvider.select(
+              (s) => s.activeTask?.panelId,
+            ),
+          );
+          final fontSlice = cRef.watch(
+            comicFontProvider.select(
+              (s) => (fonts: s.allFonts, presets: s.allPresets),
+            ),
+          );
+
+          final isOverviewMode = canvasSlice.viewMode == ComicViewMode.overview;
+          _prefetchImagesIfNeeded(
+            projectId: projectId,
+            isOverviewMode: isOverviewMode,
+            page: page,
+            pages: pages,
+            assetRevision: canvasSlice.assetRevision,
+          );
+
+          final selectedPanel = canvasSlice.selectedPanel;
+          final characterMarkers = _buildCharacterMarkers(selectedPanel);
+          final pageIndex = math.max(
+            0,
+            pages.indexWhere((p) => p.id == page.id),
+          );
+          final saveStatus = canvasSlice.isSaving
+              ? ComicSaveStatus.saving
+              : (canvasSlice.isDirty
+                    ? ComicSaveStatus.dirty
+                    : ComicSaveStatus.saved);
+
+          return ValueListenableBuilder<int>(
+            valueListenable: _imageCache.revisionListenable,
+            builder: (_, _, _) => ComicCanvasView(
+              cameraNotifier: _cameraNotifier,
+              state: ComicCanvasUiState(
+                page: page,
+                pages: pages,
+                viewMode: canvasSlice.viewMode,
+                overviewColumns: canvasSlice.overviewColumns,
+                channelBackdropActive: channelActive,
+                activeChannelLabel: activeChannelLabel,
+                showGuideCard: !_guideCollapsed,
+                recentColors: _recentColors,
+                fonts: fontSlice.fonts,
+                textPresets: fontSlice.presets,
+                mirrorTemplateForRtl: canvasSlice.mirrorTemplateForRtl,
+                activePanelId: canvasSlice.selectedPanelId,
+                activeElementId: canvasSlice.selectedElementId,
+                activeLayerId: canvasSlice.activeLayerId,
+                activeSection: canvasSlice.activeSection,
+                activeTool: canvasSlice.activeTool,
+                isAdjustingImage: _isAdjustingImage,
+                snapEnabled: _snapEnabled,
+                showGrid: _showGrid,
+                showPanelBadges: _showPanelBadges,
+                gutter: canvasSlice.cutGutter,
+                brushColorValue: canvasSlice.brushColorValue,
+                brushWidth: canvasSlice.brushWidth,
+                brushOpacity: _brushOpacity,
+                activeBubblePreset: _activeBubblePreset,
+                activeWritingMode: _activeWritingMode,
+                activeSticker: _activeSticker,
+                canUndo: canvasSlice.canUndo,
+                canRedo: canvasSlice.canRedo,
+                saveStatus: saveStatus,
+                pageIndex: pageIndex,
+                pageCount: pages.length,
+                generatingPanelId: generatingPanelId,
+                characterMarkers: characterMarkers,
+                showCharacterMarkers:
+                    _showCharacterMarkers && characterMarkers.isNotEmpty,
+                decodedImages: _imageCache.snapshot,
+                decodedImagesRevision: _imageCache.revision,
+                outsideRightWidth: outsideRightWidth,
+              ),
+              callbacks: ComicCanvasCallbacks(
+                onSelectPanel: (id) {
+                  wsNotifier.selectPanel(id);
+                  if (id == null && _isAdjustingImage) {
+                    setState(() => _isAdjustingImage = false);
+                  }
+                },
+                onSelectElement: (id) {
+                  wsNotifier.selectElement(id);
+                  if (_isAdjustingImage) {
+                    setState(() => _isAdjustingImage = false);
+                  }
+                },
+                onSelectSection: wsNotifier.setActiveSection,
+                onToolChanged: (tool) {
+                  wsNotifier.setActiveTool(tool);
+                  if (tool != ComicTool.select && _isAdjustingImage) {
+                    setState(() => _isAdjustingImage = false);
+                  }
+                },
+                onToggleSnap: (v) => setState(() => _snapEnabled = v),
+                onToggleGrid: (v) => setState(() => _showGrid = v),
+                onTogglePanelBadges: (v) =>
+                    setState(() => _showPanelBadges = v),
+                onToggleAdjustImage: (v) =>
+                    setState(() => _isAdjustingImage = v),
+                onGutterChanged: wsNotifier.setCutGutter,
+                onBrushChanged: ({colorValue, width, opacity}) {
+                  if (colorValue != null) {
+                    wsNotifier.setBrushColor(colorValue);
+                  }
+                  if (width != null) wsNotifier.setBrushWidth(width);
+                  if (opacity != null) {
+                    setState(() => _brushOpacity = opacity.clamp(0.05, 1.0));
+                  }
+                },
+                onBubblePresetChanged: (preset) =>
+                    setState(() => _activeBubblePreset = preset),
+                onWritingModeChanged: (mode) =>
+                    setState(() => _activeWritingMode = mode),
+                onLayoutChanged: wsNotifier.changeActivePageLayout,
+                onReadingDirectionChanged: wsNotifier.setReadingDirection,
+                onPageSizeChanged: wsNotifier.resizeActivePage,
+                onPanelUpdated: _handlePanelUpdated,
+                onAddPanel: (panel) {
+                  final rect = panelBounds(panel.points);
+                  wsNotifier.addRectanglePanel(
+                    rect.topLeft,
+                    rect.bottomRight,
+                    isOverlay: panel.type == ComicPanelType.overlay,
+                  );
+                },
+                onSplitPanel: wsNotifier.splitPanel,
+                onDeletePanel: _handleDeletePanel,
+                onUploadPanelImage: (id) =>
+                    _run(() => _uploadPanelImageFromFile(id)),
+                onPickPanelImageFromGallery: (id) =>
+                    _run(() => _pickPanelImageFromGallery(id)),
+                onClearPanelImage: wsNotifier.clearPanelImage,
+                onFitPanelImage: (panelId, fit) {
+                  final target = page.panels
+                      .where((p) => p.id == panelId)
+                      .firstOrNull;
+                  final natural = target?.imageNaturalSize;
+                  if (target == null || natural == null) return;
+                  final placement = fitPanelImage(
+                    target.points,
+                    natural,
+                    fit: fit,
+                  );
+                  wsNotifier.updatePanelImageTransform(
+                    panelId,
+                    offset: placement.offset,
+                    scale: placement.scale,
+                    rotationDeg: 0.0,
+                  );
+                },
+                onAddElement: (el) {
+                  switch (el.kind) {
+                    case ComicElementKind.bubble:
+                      final created = wsNotifier.addSpeechBubble(
+                        el.bubble?.preset ?? _activeBubblePreset,
+                        center: el.rect.center,
+                        text: el.text,
+                      );
+                      if (created != null) {
+                        wsNotifier.updateElement(
+                          created.id,
+                          (cur) => cur.copyWith(
+                            x: el.x,
+                            y: el.y,
+                            width: el.width,
+                            height: el.height,
+                            writingMode: el.writingMode,
+                          ),
+                        );
+                      }
+                    case ComicElementKind.text:
+                      wsNotifier.addTextElement(
+                        el.rect,
+                        text: el.text,
+                        writingMode: el.writingMode,
+                      );
+                    case ComicElementKind.sticker:
+                      if (el.stickerAssetPath != null) {
+                        wsNotifier.addStickerElement(
+                          assetPath: el.stickerAssetPath!,
+                          isBuiltin: el.stickerIsBuiltin,
+                          naturalSize: Size(el.width, el.height),
+                          stickerId: el.stickerId,
+                          name: el.name,
+                          center: el.rect.center,
+                          blendMode: el.blendMode,
+                          tintColorValue: el.tintColorValue,
+                          tileable: el.tileable,
+                        );
+                      }
+                  }
+                },
+                onElementUpdated: _handleElementUpdated,
+                onDeleteElement: (id) {
+                  wsNotifier.selectElement(id);
+                  wsNotifier.deleteSelection();
+                },
+                onDropStickerAt: (sticker, pagePt) =>
+                    _handleInsertSticker(sticker, center: pagePt),
+                onAddStroke: (stroke) => wsNotifier.addStroke(
+                  stroke.points,
+                  isEraser: stroke.isEraser,
+                ),
+                onCharacterPositionChanged: (charId, norm) {
+                  if (selectedPanel == null) return;
+                  wsNotifier.updatePanelGenConfig(selectedPanel.id, (cfg) {
+                    final role = cfg.characterConfig.findCharacterById(charId);
+                    if (role == null) return cfg;
+                    return cfg.copyWith(
+                      characterConfig: cfg.characterConfig
+                          .copyWith(globalAiChoice: false)
+                          .updateCharacter(
+                            role.copyWith(
+                              positionMode:
+                                  char_model.CharacterPositionMode.custom,
+                              customPosition: char_model.CharacterPosition(
+                                mode: char_model.CharacterPositionMode.custom,
+                                column: norm.dx.clamp(0.0, 1.0),
+                                row: norm.dy.clamp(0.0, 1.0),
+                              ),
+                            ),
+                          ),
+                    );
+                  });
+                },
+                onUndo: wsNotifier.undo,
+                onRedo: wsNotifier.redo,
+                onPrevPage: pageIndex > 0
+                    ? () => wsNotifier.selectPage(pages[pageIndex - 1].id)
+                    : null,
+                onNextPage: pageIndex < pages.length - 1
+                    ? () => wsNotifier.selectPage(pages[pageIndex + 1].id)
+                    : null,
+                onOpenTemplatesTab: () => setState(() {
+                  _rightOpen = true;
+                  _rightTab = ComicRightDrawerTab.templates;
+                  _saveSetting(
+                    StorageKeys.comicWorkspaceRightPanelVisible,
+                    true,
+                  );
+                }),
+                onOpenStickersTab: () => setState(() {
+                  _rightOpen = true;
+                  _rightTab = ComicRightDrawerTab.stickers;
+                  _saveSetting(
+                    StorageKeys.comicWorkspaceRightPanelVisible,
+                    true,
+                  );
+                }),
+                onExport: (fmt) => _run(() => _exportComic(fmt)),
+                onImportProjectPackage: () => _run(_importProjectPackage),
+                onEnterPageEditMode: wsNotifier.enterPageEditMode,
+                onExitToOverviewMode: wsNotifier.exitToOverviewMode,
+                onExitToOverviewKeepingCamera: wsNotifier.exitToOverviewMode,
+                onOverviewColumnsChanged: wsNotifier.setOverviewColumns,
+                onMovePageOnOverviewCanvas: wsNotifier.movePageOnOverviewCanvas,
+                onReorderPageFromOverview: wsNotifier.reorderPageFromOverview,
+                onResetAllPageOverviewPositions:
+                    wsNotifier.resetAllPageOverviewPositions,
+                onAddPageFromOverview: () => wsNotifier.addPage(),
+                onOpenChannelSettings: _toggleChannelSettingsPopover,
+                onToggleGuideCard: (expanded) {
+                  setState(() => _guideCollapsed = !expanded);
+                  _saveSetting<bool>(
+                    StorageKeys.comicWorkspaceGuideCollapsed,
+                    !expanded,
+                  );
+                },
+                onColorCommitted: _recordRecentColor,
+                onDropTemplateOnOverview:
+                    (tpl, {worldPosition, insertIndex}) =>
+                        wsNotifier.addPageFromTemplate(
+                          tpl,
+                          worldPosition: worldPosition,
+                          insertIndex: insertIndex,
+                        ),
+                onImportCustomFont: () => _run(_importCustomFonts),
+                onOpenCustomFontsFolder: () =>
+                    _run(fontNotifier.openCustomFontsFolder),
+                onRefreshFonts: () => _run(_refreshCustomFonts),
+                onDeleteCustomFont: (font) =>
+                    _run(() => _deleteCustomFont(font)),
+                onSaveCustomTextPreset: (preset) =>
+                    _run(() => _saveCustomTextPreset(preset)),
+                onDeleteCustomTextPreset: (presetId) =>
+                    _run(() => _deleteCustomTextPreset(presetId)),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildRightDrawerColumn({
+    required double width,
+    required bool channelActive,
+  }) {
+    return Consumer(
+      builder: (context, cRef, _) {
+        final drawerSlice = cRef.watch(
+          comicWorkspaceProvider.select(
+            (s) => (
+              project: s.project,
+              page: s.displayPage,
+              projects: s.projects,
+              selectedPanelId: s.selectedPanelId,
+              selectedElementId: s.selectedElementId,
+              activeLayerId: s.activeLayerId,
+              customTemplates: s.customTemplates,
+              templateOverrides: s.templateOverrides,
+              resolvedCategories: s.resolvedCategories,
+              mirrorTemplateForRtl: s.mirrorTemplateForRtl,
+            ),
+          ),
+        );
+        final project = drawerSlice.project;
+        final page = drawerSlice.page;
+        if (project == null || page == null) {
+          return SizedBox(width: width);
+        }
+
+        final ws = cRef.read(comicWorkspaceProvider);
+        final wsNotifier = cRef.read(comicWorkspaceProvider.notifier);
+        final generatingPanelId = cRef.watch(
+          comicGenerationOrchestratorProvider.select(
+            (s) => s.activeTask?.panelId,
+          ),
+        );
+        final stickerState = cRef.watch(comicStickerProvider);
+        final stickerNotifier = cRef.read(comicStickerProvider.notifier);
+        final stickersList = _mapStickers(stickerState);
+        final externalSources = _mapExternalSources(stickerState);
+
+        return ValueListenableBuilder<int>(
+          valueListenable: _imageCache.revisionListenable,
+          builder: (_, _, _) => ComicRightDrawer(
+            width: width,
+            state: ComicRightDrawerState(
+              activeTab: _rightTab,
+              project: project,
+              activePage: page,
+              projectSummaries: drawerSlice.projects,
+              activePanelId: drawerSlice.selectedPanelId,
+              activeElementId: drawerSlice.selectedElementId,
+              activeLayerId: drawerSlice.activeLayerId,
+              generatingPanelId: generatingPanelId,
+              templates: builtinComicTemplates,
+              customTemplates: drawerSlice.customTemplates,
+              templateOverrides: drawerSlice.templateOverrides,
+              resolvedCategories: drawerSlice.resolvedCategories,
+              mirrorTemplateForRtl: drawerSlice.mirrorTemplateForRtl,
+              recentColors: _recentColors,
+              stickers: stickersList,
+              externalStickerSources: externalSources,
+              customStickersDirectory: stickerState.customFolderPath,
+              stickersLoading: stickerState.isLoading,
+              decodedImages: _imageCache.snapshot,
+              captionInset: true,
+              panelBackdrop: channelActive,
+            ),
+            callbacks: _buildRightDrawerCallbacks(
+              ws: ws,
+              wsNotifier: wsNotifier,
+              stickerNotifier: stickerNotifier,
+              page: page,
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.ui;
-    final ws = ref.watch(comicWorkspaceProvider);
-    final wsNotifier = ref.read(comicWorkspaceProvider.notifier);
-    final genState = ref.watch(comicGenerationOrchestratorProvider);
-    final genNotifier = ref.read(comicGenerationOrchestratorProvider.notifier);
-    final stickerState = ref.watch(comicStickerProvider);
-    final stickerNotifier = ref.read(comicStickerProvider.notifier);
-    final fontState = ref.watch(comicFontProvider);
-    final fontNotifier = ref.read(comicFontProvider.notifier);
-    final subscription = ref.watch(subscriptionNotifierProvider).subscription;
-    final auth = ref.watch(authNotifierProvider);
-    final mainGenBusy = ref.watch(
-      imageGenerationNotifierProvider.select((s) => s.isGenerating),
+    final hasWorkspace = ref.watch(
+      comicWorkspaceProvider.select(
+        (s) => s.project != null && s.displayPage != null,
+      ),
+    );
+    final activeProjectId = ref.watch(
+      comicWorkspaceProvider.select((s) => s.project?.id),
+    );
+    final emptyCanvas = ref.watch(
+      comicWorkspaceProvider.select((s) => s.project?.pages.isEmpty ?? true),
+    );
+    final genRunning = ref.watch(
+      comicGenerationOrchestratorProvider.select((s) => s.isRunning),
     );
     final channelSettings = ref.watch(canvasChannelNotifierProvider);
     final channelActive = channelSettings.mode != ChannelMode.off;
@@ -1202,7 +2024,6 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
         : null;
 
     // 同步持久记录最近打开工程
-    final activeProjectId = ws.project?.id;
     if (activeProjectId != null && activeProjectId != _lastPersistedProjectId) {
       _lastPersistedProjectId = activeProjectId;
       _saveSetting(StorageKeys.comicWorkspaceLastProjectId, activeProjectId);
@@ -1214,7 +2035,7 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
       (_, next) {
         if (next != null && next.isNotEmpty && mounted) {
           AppToast.info(context, next);
-          wsNotifier.clearNotice();
+          ref.read(comicWorkspaceProvider.notifier).clearNotice();
         }
       },
     );
@@ -1227,9 +2048,7 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
       },
     );
 
-    final project = ws.project;
-    final page = ws.displayPage;
-    if (project == null || page == null) {
+    if (!hasWorkspace) {
       return ColoredBox(
         color: c.bg,
         child: Center(
@@ -1248,162 +2067,10 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
       );
     }
 
-    // 异步预取图片：总览模式预解码全部页面以便每张缩略卡清晰渲染成图，精编模式聚焦当前页
-    if (ws.isOverviewMode) {
-      _imageCache.prefetchForPages(project.id, project.pages);
-    } else {
-      _imageCache.prefetchForPage(project.id, page);
-    }
-    final decodedImages = _imageCache.snapshot;
-
-    final selectedPanel = ws.selectedPanel;
-    final activePanelNumber = ws.selectedPanelNumber;
-    final isOpus = subscription?.isOpus ?? false;
-    final opusExhausted = subscription?.isOpusUsageExhausted ?? false;
-    final anlasBalance = subscription?.anlasBalance;
-
-    // 计算当前选中分镜的推荐分辨率
-    ComicResolutionRecommendation? recommendation;
-    if (selectedPanel != null) {
-      recommendation = recommendPanelResolution(
-        panelBounds(selectedPanel.points),
-        model: selectedPanel.genConfig.imageParams.model,
-        preferOpusFree: isOpus,
-        isOpus: isOpus,
-        opusUsageExhausted: opusExhausted,
-        steps: selectedPanel.genConfig.imageParams.steps,
-        smea: selectedPanel.genConfig.imageParams.smea,
-        smeaDyn: selectedPanel.genConfig.imageParams.smeaDyn,
-      );
-    }
-
-    // 组装左栏顶部上下文条数据
-    final contextBarData = ComicPanelContextBarData(
-      panels: page.panels,
-      activePanelId: selectedPanel?.id,
-      activePanelNumber: activePanelNumber,
-      recommendation: recommendation,
-      currentWidth: selectedPanel?.genConfig.imageParams.width ?? 832,
-      currentHeight: selectedPanel?.genConfig.imageParams.height ?? 1216,
-      isOpus: isOpus,
-      generatingPanelId: genState.activeTask?.panelId,
-    );
-
-    // 计算单格与整页报价及生成底栏状态
-    final singleCost = selectedPanel != null
-        ? _estimateSinglePanelCost(selectedPanel)
-        : null;
-    final editableLayers = page.layers
-        .where((l) => l.visible && !l.locked)
-        .map((l) => l.id)
-        .toSet();
-    final pageQueuePanels = page.panels
-        .where((p) => editableLayers.contains(p.layerId))
-        .toList();
-    final pageEstimatedCost = pageQueuePanels.fold<int>(
-      0,
-      (sum, p) => sum + _estimateSinglePanelCost(p),
-    );
-
-    ComicGenerateRunState runState;
-    String? blockedReason;
-    if (genState.status == ComicGenerationStatus.runningSingle) {
-      runState = ComicGenerateRunState.generatingPanel;
-    } else if (genState.status == ComicGenerationStatus.runningPage ||
-        genState.status == ComicGenerationStatus.cancelling) {
-      runState = ComicGenerateRunState.generatingPage;
-    } else if (genState.status == ComicGenerationStatus.waitingCooldown) {
-      runState = ComicGenerateRunState.cooldown;
-    } else if (mainGenBusy) {
-      runState = ComicGenerateRunState.blocked;
-      blockedReason = '主生图运行中';
-    } else if (!auth.isAuthenticated) {
-      runState = ComicGenerateRunState.blocked;
-      blockedReason = '请先登录 NovelAI';
-    } else if (selectedPanel == null) {
-      runState = ComicGenerateRunState.blocked;
-      blockedReason = '请先选择分镜格';
-    } else if (selectedPanel.genConfig.imageParams.prompt.trim().isEmpty &&
-        !selectedPanel.genConfig.characterConfig.characters.any(
-          (ch) => ch.enabled && ch.prompt.trim().isNotEmpty,
-        )) {
-      runState = ComicGenerateRunState.blocked;
-      blockedReason = '请输入分镜提示词';
-    } else {
-      runState = ComicGenerateRunState.ready;
-    }
-
-    final bottomBarData = ComicGenerateBottomBarData(
-      state: runState,
-      activePanelNumber: activePanelNumber,
-      singlePanelCost: singleCost,
-      singlePanelInsufficient:
-          singleCost != null && anlasBalance != null && anlasBalance < singleCost,
-      blockedReason: blockedReason,
-      cooldownSeconds: genState.cooldownRemainingSeconds,
-      singleProgress: genState.activeTask?.progress,
-      pageQueueCount: pageQueuePanels.length,
-      pageEstimatedTotalCost: pageEstimatedCost,
-      pageProgress: genState.isPageSequence
-          ? ComicPageGenerationProgress(
-              currentIndex: math.max(0, genState.queueIndex - 1),
-              totalPanels: genState.queueTotal,
-              currentPanelNumber: genState.activeTask?.panelNumber ?? 1,
-              currentPanelId: genState.activeTask?.panelId,
-              completedPanelIds: List<String>.generate(
-                genState.completedCount,
-                (i) => 'done_$i',
-              ),
-            )
-          : null,
-    );
-
-    final bottomBar = ComicGenerateBottomBar(
-      data: bottomBarData,
-      onGeneratePanel: () => _run(_generateSelectedPanel),
-      onStopPanel: genNotifier.cancel,
-      onGenerateAllPage: () => _run(_generateAllPanelsInPage),
-      onStopAllPage: genNotifier.cancel,
-    );
-
-    // V5/自定义角色坐标落点列表（用于画布层直接拖拽预览）
-    final characterMarkers = <ComicCharacterMarker>[
-      if (selectedPanel != null &&
-          !selectedPanel.genConfig.characterConfig.globalAiChoice)
-        for (var i = 0;
-            i < selectedPanel.genConfig.characterConfig.characters.length;
-            i++)
-          () {
-            final role = selectedPanel.genConfig.characterConfig.characters[i];
-            final pos = selectedPanel.genConfig.characterConfig.resolvePosition(
-              role,
-            );
-            return ComicCharacterMarker(
-              id: role.id,
-              index: i,
-              label: role.customName.isNotEmpty ? role.customName : '角色 ${i + 1}',
-              position: Offset(pos.column, pos.row),
-              enabled: role.enabled,
-              gender: role.gender.name,
-            );
-          }(),
-    ];
-
-    final pageIndex = math.max(
-      0,
-      project.pages.indexWhere((p) => p.id == page.id),
-    );
-    final saveStatus = ws.isSaving
-        ? ComicSaveStatus.saving
-        : (ws.isDirty ? ComicSaveStatus.dirty : ComicSaveStatus.saved);
-
-    final stickersList = _mapStickers(stickerState);
-    final externalSources = _mapExternalSources(stickerState);
-
     return UiPopover(
       anchor: _channelPopoverAnchor,
       onDismiss: _closeChannelPopover,
-      builder: (_) => ComicChannelSettingsPopover(generating: genState.isRunning),
+      builder: (_) => ComicChannelSettingsPopover(generating: genRunning),
       child: ChannelHostBackdropScope(
         active: channelActive,
         child: ColoredBox(
@@ -1426,8 +2093,8 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
                             constraints.maxHeight,
                           ),
                           cameraListenable: _cameraNotifier,
-                          emptyCanvas: project.pages.isEmpty,
-                          generating: genState.isRunning,
+                          emptyCanvas: emptyCanvas,
+                          generating: genRunning,
                         ),
                       ),
                     ),
@@ -1436,577 +2103,151 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
                     children: [
                       // ========== 1. 左侧：原版 WOF 生图分镜编辑列 ==========
                       if (geom.leftOpen)
-                        GenPanelSurface(
-                          key: const Key('comic-left-panel'),
+                        _buildLeftPanelColumn(
                           width: geom.left,
-                          enabled: channelActive,
-                          border: Border(right: BorderSide(color: c.line)),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ComicPanelContextBar(
-                            data: contextBarData,
-                            onSelectPanel: wsNotifier.selectPanel,
-                            onApplyRecommendedResolution: selectedPanel == null
-                                ? null
-                                : (rw, rh) => wsNotifier.updatePanelGenConfig(
-                                    selectedPanel.id,
-                                    (cfg) => cfg.copyWith(
-                                      imageParams: cfg.imageParams.copyWith(
-                                        width: rw,
-                                        height: rh,
-                                      ),
-                                    ),
-                                  ),
-                            onAddPanel: _handleAddQuickPanel,
-                          ),
-                          // 若当前分镜已有出图，提供快捷「另存到 WOF 主画廊」工具行
-                          if (selectedPanel != null && selectedPanel.hasImage)
-                            _PanelQuickActionStrip(
-                              saveCopyToMainGallery:
-                                  genState.saveCopyToMainGallery,
-                              onToggleAutoCopy:
-                                  genNotifier.setSaveCopyToMainGallery,
-                              onSaveToMainGallery: () =>
-                                  _run(_saveSelectedPanelToMainGallery),
-                              showCharacterMarkers: _showCharacterMarkers,
-                              hasCustomCharPositions:
-                                  characterMarkers.isNotEmpty,
-                              onToggleCharacterMarkers: () => setState(
-                                () => _showCharacterMarkers =
-                                    !_showCharacterMarkers,
-                              ),
-                            ),
-                          Expanded(
-                            child: selectedPanel != null
-                                ? ComicPanelEditorWiring(
-                                    projectId: project.id,
-                                    pageId: page.id,
-                                    panel: selectedPanel,
-                                    projectRepository: ref.read(
-                                      comicProjectRepositoryProvider,
-                                    ),
-                                    onUpdateConfig: (updater) =>
-                                        wsNotifier.updatePanelGenConfig(
-                                          selectedPanel.id,
-                                          updater,
-                                          projectId: project.id,
-                                          pageId: page.id,
-                                        ),
-                                    onCollapseLeft: () =>
-                                        setState(() => _leftOpen = false),
-                                    dockOpen: _dockOpen,
-                                    onDockOpenChanged: (open) =>
-                                        setState(() => _dockOpen = open),
-                                    bottom: bottomBar,
-                                    onGenerateSingle: () =>
-                                        _run(_generateSelectedPanel),
-                                    onStopGeneration: genNotifier.cancel,
-                                    isGenerating: genState.isRunning,
-                                    generationProgress:
-                                        genState.activeTask?.progress,
-                                  )
-                                : Column(
-                                    children: [
-                                      Expanded(
-                                        child: Center(
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            spacing: 10,
-                                            children: [
-                                              Text(
-                                                '在画布上选择或新建一个分镜格',
-                                                style: UiText.sans(
-                                                  13,
-                                                  color: c.muted,
-                                                ),
-                                              ),
-                                              UiPressable(
-                                                onTap: _handleAddQuickPanel,
-                                                builder: (ctx, hover) =>
-                                                    Container(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 14,
-                                                            vertical: 8,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: hover
-                                                            ? c.hover
-                                                            : c.control,
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              6,
-                                                            ),
-                                                        border: Border.all(
-                                                          color: c.line,
-                                                        ),
-                                                      ),
-                                                      child: Text(
-                                                        '+ 新建分镜格',
-                                                        style: UiText.sans(
-                                                          12.5,
-                                                          weight:
-                                                              FontWeight.w600,
-                                                          color: c.ink,
-                                                        ),
-                                                      ),
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      bottomBar,
-                                    ],
-                                  ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    _ComicSideStrip(
-                      key: const Key('comic-left-strip'),
-                      glyph: GenGlyphs.editNote,
-                      label: '分镜参数',
-                      expandGlyph: UiGlyphs.chevronRight,
-                      side: _ComicStripSide.left,
-                      panelBackdrop: channelActive,
-                      onExpand: () => setState(() => _leftOpen = true),
-                    ),
-
-                  // ========== 可选：块库侧栏 ==========
-                  if (geom.dock > 0 && selectedPanel != null)
-                    GenPanelSurface(
-                      key: const Key('comic-blocks-dock'),
-                      width: geom.dock,
-                      enabled: channelActive,
-                      border: Border(right: BorderSide(color: c.line)),
-                      child: BlocksDockWiring(
-                        fallbackScope: ComicPanelPillScopes.main(
-                          project.id,
-                          page.id,
-                          selectedPanel.id,
+                          channelActive: channelActive,
+                        )
+                      else
+                        _ComicSideStrip(
+                          key: const Key('comic-left-strip'),
+                          glyph: GenGlyphs.editNote,
+                          label: '分镜参数',
+                          expandGlyph: UiGlyphs.chevronRight,
+                          side: _ComicStripSide.left,
+                          panelBackdrop: channelActive,
+                          onExpand: () => setState(() => _leftOpen = true),
                         ),
-                        onInsert: (id) => _insertBlockIntoComicScope(
-                          id,
-                          project.id,
-                          page.id,
-                          selectedPanel,
-                        ),
-                      ),
-                    ),
 
-                  // ========== 2. 中间：无限漫画画布（总览 + 分页精编同底座） ==========
-                  Expanded(
-                    key: const Key('comic-canvas-host'),
-                    child: ComicCanvasView(
-                      cameraNotifier: _cameraNotifier,
-                      state: ComicCanvasUiState(
-                        page: page,
-                        pages: project.pages,
-                        viewMode: ws.viewMode,
-                        overviewColumns: ws.overviewColumns,
-                        channelBackdropActive: channelActive,
-                        activeChannelLabel: activeChannelLabel,
-                        showGuideCard: !_guideCollapsed,
-                        recentColors: _recentColors,
-                        fonts: fontState.allFonts,
-                        textPresets: fontState.allPresets,
-                        mirrorTemplateForRtl: ws.mirrorTemplateForRtl,
-                        activePanelId: ws.selectedPanelId,
-                        activeElementId: ws.selectedElementId,
-                        activeLayerId: ws.activeLayerId,
-                        activeSection: ws.activeSection,
-                        activeTool: ws.activeTool,
-                        isAdjustingImage: _isAdjustingImage,
-                        snapEnabled: _snapEnabled,
-                        showGrid: _showGrid,
-                        showPanelBadges: _showPanelBadges,
-                        gutter: ws.cutGutter,
-                        brushColorValue: ws.brushColorValue,
-                        brushWidth: ws.brushWidth,
-                        brushOpacity: _brushOpacity,
-                        activeBubblePreset: _activeBubblePreset,
-                        activeWritingMode: _activeWritingMode,
-                        activeSticker: _activeSticker,
-                        canUndo: ws.canUndo,
-                        canRedo: ws.canRedo,
-                        saveStatus: saveStatus,
-                        pageIndex: pageIndex,
-                        pageCount: project.pages.length,
-                        generatingPanelId: genState.activeTask?.panelId,
-                        characterMarkers: characterMarkers,
-                        showCharacterMarkers:
-                            _showCharacterMarkers &&
-                            characterMarkers.isNotEmpty,
-                        decodedImages: decodedImages,
+                      // ========== 可选：块库侧栏 ==========
+                      if (geom.dock > 0)
+                        _buildBlocksDockColumn(
+                          width: geom.dock,
+                          channelActive: channelActive,
+                        ),
+
+                      // ========== 2. 中间：无限漫画画布（总览 + 分页精编同底座） ==========
+                      _buildCenterCanvasColumn(
                         outsideRightWidth: geom.right,
+                        channelActive: channelActive,
+                        activeChannelLabel: activeChannelLabel,
                       ),
-                      callbacks: ComicCanvasCallbacks(
-                        onSelectPanel: (id) {
-                          wsNotifier.selectPanel(id);
-                          if (id == null && _isAdjustingImage) {
-                            setState(() => _isAdjustingImage = false);
-                          }
-                        },
-                        onSelectElement: (id) {
-                          wsNotifier.selectElement(id);
-                          if (_isAdjustingImage) {
-                            setState(() => _isAdjustingImage = false);
-                          }
-                        },
-                        onSelectSection: wsNotifier.setActiveSection,
-                        onToolChanged: (tool) {
-                          wsNotifier.setActiveTool(tool);
-                          if (tool != ComicTool.select && _isAdjustingImage) {
-                            setState(() => _isAdjustingImage = false);
-                          }
-                        },
-                        onToggleSnap: (v) => setState(() => _snapEnabled = v),
-                        onToggleGrid: (v) => setState(() => _showGrid = v),
-                        onTogglePanelBadges: (v) =>
-                            setState(() => _showPanelBadges = v),
-                        onToggleAdjustImage: (v) =>
-                            setState(() => _isAdjustingImage = v),
-                        onGutterChanged: wsNotifier.setCutGutter,
-                        onBrushChanged: ({colorValue, width, opacity}) {
-                          if (colorValue != null) {
-                            wsNotifier.setBrushColor(colorValue);
-                          }
-                          if (width != null) wsNotifier.setBrushWidth(width);
-                          if (opacity != null) {
-                            setState(
-                              () => _brushOpacity = opacity.clamp(0.05, 1.0),
+
+                      // ========== 3. 右侧：四标签多功能抽屉 ==========
+                      if (geom.rightOpen)
+                        _buildRightDrawerColumn(
+                          width: geom.right,
+                          channelActive: channelActive,
+                        )
+                      else
+                        Consumer(
+                          builder: (_, cRef, _) {
+                            final panelCount = cRef.watch(
+                              comicWorkspaceProvider.select(
+                                (s) => s.displayPage?.panels.length ?? 0,
+                              ),
                             );
-                          }
-                        },
-                        onBubblePresetChanged: (preset) =>
-                            setState(() => _activeBubblePreset = preset),
-                        onWritingModeChanged: (mode) =>
-                            setState(() => _activeWritingMode = mode),
-                        onLayoutChanged: wsNotifier.changeActivePageLayout,
-                        onReadingDirectionChanged:
-                            wsNotifier.setReadingDirection,
-                        onPageSizeChanged: wsNotifier.resizeActivePage,
-                        onPanelUpdated: _handlePanelUpdated,
-                        onAddPanel: (panel) {
-                          final rect = panelBounds(panel.points);
-                          wsNotifier.addRectanglePanel(
-                            rect.topLeft,
-                            rect.bottomRight,
-                            isOverlay: panel.type == ComicPanelType.overlay,
-                          );
-                        },
-                        onSplitPanel: wsNotifier.splitPanel,
-                        onDeletePanel: _handleDeletePanel,
-                        onUploadPanelImage: (id) =>
-                            _run(() => _uploadPanelImageFromFile(id)),
-                        onPickPanelImageFromGallery: (id) =>
-                            _run(() => _pickPanelImageFromGallery(id)),
-                        onClearPanelImage: wsNotifier.clearPanelImage,
-                        onFitPanelImage: (panelId, fit) {
-                          final target = page.panels
-                              .where((p) => p.id == panelId)
-                              .firstOrNull;
-                          final natural = target?.imageNaturalSize;
-                          if (target == null || natural == null) return;
-                          final placement = fitPanelImage(
-                            target.points,
-                            natural,
-                            fit: fit,
-                          );
-                          wsNotifier.updatePanelImageTransform(
-                            panelId,
-                            offset: placement.offset,
-                            scale: placement.scale,
-                            rotationDeg: 0.0,
-                          );
-                        },
-                        onAddElement: (el) {
-                          switch (el.kind) {
-                            case ComicElementKind.bubble:
-                              final created = wsNotifier.addSpeechBubble(
-                                el.bubble?.preset ?? _activeBubblePreset,
-                                center: el.rect.center,
-                                text: el.text,
-                              );
-                              if (created != null) {
-                                wsNotifier.updateElement(
-                                  created.id,
-                                  (cur) => cur.copyWith(
-                                    x: el.x,
-                                    y: el.y,
-                                    width: el.width,
-                                    height: el.height,
-                                    writingMode: el.writingMode,
-                                  ),
+                            return _ComicSideStrip(
+                              key: const Key('comic-right-strip'),
+                              glyph: ComicGlyphs.templateGrid,
+                              label: '面板',
+                              count: panelCount,
+                              expandGlyph: UiGlyphs.chevronLeft,
+                              side: _ComicStripSide.right,
+                              panelBackdrop: channelActive,
+                              onExpand: () {
+                                setState(() => _rightOpen = true);
+                                _saveSetting(
+                                  StorageKeys.comicWorkspaceRightPanelVisible,
+                                  true,
                                 );
-                              }
-                            case ComicElementKind.text:
-                              wsNotifier.addTextElement(
-                                el.rect,
-                                text: el.text,
-                                writingMode: el.writingMode,
-                              );
-                            case ComicElementKind.sticker:
-                              if (el.stickerAssetPath != null) {
-                                wsNotifier.addStickerElement(
-                                  assetPath: el.stickerAssetPath!,
-                                  isBuiltin: el.stickerIsBuiltin,
-                                  naturalSize: Size(el.width, el.height),
-                                  stickerId: el.stickerId,
-                                  name: el.name,
-                                  center: el.rect.center,
-                                  blendMode: el.blendMode,
-                                  tintColorValue: el.tintColorValue,
-                                  tileable: el.tileable,
-                                );
-                              }
-                          }
-                        },
-                        onElementUpdated: _handleElementUpdated,
-                        onDeleteElement: (id) {
-                          wsNotifier.selectElement(id);
-                          wsNotifier.deleteSelection();
-                        },
-                        onDropStickerAt: (sticker, pagePt) =>
-                            _handleInsertSticker(sticker, center: pagePt),
-                        onAddStroke: (stroke) => wsNotifier.addStroke(
-                          stroke.points,
-                          isEraser: stroke.isEraser,
-                        ),
-                        onCharacterPositionChanged: (charId, norm) {
-                          if (selectedPanel == null) return;
-                          wsNotifier.updatePanelGenConfig(selectedPanel.id, (
-                            cfg,
-                          ) {
-                            final role = cfg.characterConfig.findCharacterById(
-                              charId,
+                              },
                             );
-                            if (role == null) return cfg;
-                            return cfg.copyWith(
-                              characterConfig: cfg.characterConfig
-                                  .copyWith(globalAiChoice: false)
-                                  .updateCharacter(
-                                    role.copyWith(
-                                      positionMode:
-                                          char_model.CharacterPositionMode.custom,
-                                      customPosition:
-                                          char_model.CharacterPosition(
-                                            mode: char_model
-                                                .CharacterPositionMode
-                                                .custom,
-                                            column: norm.dx.clamp(0.0, 1.0),
-                                            row: norm.dy.clamp(0.0, 1.0),
-                                          ),
-                                    ),
-                                  ),
-                            );
-                          });
-                        },
-                        onUndo: wsNotifier.undo,
-                        onRedo: wsNotifier.redo,
-                        onPrevPage: pageIndex > 0
-                            ? () => wsNotifier.selectPage(
-                                project.pages[pageIndex - 1].id,
-                              )
-                            : null,
-                        onNextPage: pageIndex < project.pages.length - 1
-                            ? () => wsNotifier.selectPage(
-                                project.pages[pageIndex + 1].id,
-                              )
-                            : null,
-                        onOpenTemplatesTab: () => setState(() {
-                          _rightOpen = true;
-                          _rightTab = ComicRightDrawerTab.templates;
-                          _saveSetting(
-                            StorageKeys.comicWorkspaceRightPanelVisible,
-                            true,
-                          );
-                        }),
-                        onOpenStickersTab: () => setState(() {
-                          _rightOpen = true;
-                          _rightTab = ComicRightDrawerTab.stickers;
-                          _saveSetting(
-                            StorageKeys.comicWorkspaceRightPanelVisible,
-                            true,
-                          );
-                        }),
-                        onExport: (fmt) => _run(() => _exportComic(fmt)),
-                        onImportProjectPackage: () =>
-                            _run(_importProjectPackage),
-                        onEnterPageEditMode: wsNotifier.enterPageEditMode,
-                        onExitToOverviewMode: wsNotifier.exitToOverviewMode,
-                        onExitToOverviewKeepingCamera:
-                            wsNotifier.exitToOverviewMode,
-                        onOverviewColumnsChanged: wsNotifier.setOverviewColumns,
-                        onMovePageOnOverviewCanvas:
-                            wsNotifier.movePageOnOverviewCanvas,
-                        onReorderPageFromOverview:
-                            wsNotifier.reorderPageFromOverview,
-                        onResetAllPageOverviewPositions:
-                            wsNotifier.resetAllPageOverviewPositions,
-                        onAddPageFromOverview: () => wsNotifier.addPage(),
-                        onOpenChannelSettings: _toggleChannelSettingsPopover,
-                        onToggleGuideCard: (expanded) {
-                          setState(() => _guideCollapsed = !expanded);
-                          _saveSetting<bool>(
-                            StorageKeys.comicWorkspaceGuideCollapsed,
-                            !expanded,
-                          );
-                        },
-                        onColorCommitted: _recordRecentColor,
-                        onDropTemplateOnOverview: (
-                          tpl, {
-                          worldPosition,
-                          insertIndex,
-                        }) => wsNotifier.addPageFromTemplate(
-                          tpl,
-                          worldPosition: worldPosition,
-                          insertIndex: insertIndex,
+                          },
                         ),
-                        onImportCustomFont: () => _run(_importCustomFonts),
-                        onOpenCustomFontsFolder: () =>
-                            _run(fontNotifier.openCustomFontsFolder),
-                        onRefreshFonts: () => _run(_refreshCustomFonts),
-                        onDeleteCustomFont: (font) =>
-                            _run(() => _deleteCustomFont(font)),
-                        onSaveCustomTextPreset: (preset) =>
-                            _run(() => _saveCustomTextPreset(preset)),
-                        onDeleteCustomTextPreset: (presetId) =>
-                            _run(() => _deleteCustomTextPreset(presetId)),
-                      ),
-                    ),
+                    ],
                   ),
 
-                  // ========== 3. 右侧：四标签多功能抽屉 ==========
+                  // 左栏拖拽条（支持 v2.8.0 同款左拖过阈值收起左栏）
+                  if (geom.leftOpen)
+                    Positioned(
+                      left: geom.left - 4,
+                      top: 0,
+                      bottom: 0,
+                      width: 8,
+                      child: _ComicResizeHandle(
+                        key: const Key('comic-left-resize'),
+                        onStart: () => _leftPreview.start(geom.left, geom.left),
+                        onDrag: (dx) => _leftPreview.move(
+                          dx,
+                          resolve: (v) => v.clamp(_minLeft, _maxLeft),
+                          position: (v) => v,
+                          collapseThreshold:
+                              GenerationPage.leftCollapseThreshold,
+                          collapseHysteresis:
+                              GenerationPage.leftCollapseHysteresis,
+                        ),
+                        onCancel: _leftPreview.cancel,
+                        onEnd: () {
+                          final collapsing = _leftPreview.willCollapse;
+                          final v = _leftPreview.finish();
+                          if (collapsing) {
+                            setState(() => _leftOpen = false);
+                          } else if (v != null) {
+                            setState(() => _leftWidth = v);
+                            _saveSetting(
+                              StorageKeys.comicWorkspaceLeftPanelWidth,
+                              v,
+                            );
+                          }
+                        },
+                      ),
+                    ),
+
+                  // 右栏拖拽条
                   if (geom.rightOpen)
-                    ComicRightDrawer(
-                      width: geom.right,
-                      state: ComicRightDrawerState(
-                        activeTab: _rightTab,
-                        project: project,
-                        activePage: page,
-                        projectSummaries: ws.projects,
-                        activePanelId: ws.selectedPanelId,
-                        activeElementId: ws.selectedElementId,
-                        activeLayerId: ws.activeLayerId,
-                        generatingPanelId: genState.activeTask?.panelId,
-                        templates: builtinComicTemplates,
-                        customTemplates: ws.customTemplates,
-                        templateOverrides: ws.templateOverrides,
-                        resolvedCategories: ws.resolvedCategories,
-                        mirrorTemplateForRtl: ws.mirrorTemplateForRtl,
-                        recentColors: _recentColors,
-                        stickers: stickersList,
-                        externalStickerSources: externalSources,
-                        customStickersDirectory: stickerState.customFolderPath,
-                        stickersLoading: stickerState.isLoading,
-                        decodedImages: decodedImages,
-                        captionInset: true,
-                        panelBackdrop: channelActive,
+                    Positioned(
+                      right: geom.right - 4,
+                      top: 0,
+                      bottom: 0,
+                      width: 8,
+                      child: _ComicResizeHandle(
+                        key: const Key('comic-right-resize'),
+                        onStart: () =>
+                            _rightPreview.start(geom.right, w - geom.right),
+                        onDrag: (dx) => _rightPreview.move(
+                          -dx,
+                          resolve: (v) => v.clamp(_minRight, _maxRight),
+                          position: (v) => w - v,
+                        ),
+                        onCancel: _rightPreview.cancel,
+                        onEnd: () {
+                          final v = _rightPreview.finish();
+                          if (v != null) {
+                            setState(() => _rightWidth = v);
+                            _saveSetting(
+                              StorageKeys.comicWorkspaceRightPanelWidth,
+                              v,
+                            );
+                          }
+                        },
                       ),
-                      callbacks: _buildRightDrawerCallbacks(
-                        ws: ws,
-                        wsNotifier: wsNotifier,
-                        stickerNotifier: stickerNotifier,
-                        page: page,
-                      ),
-                    )
-                  else
-                    _ComicSideStrip(
-                      key: const Key('comic-right-strip'),
-                      glyph: ComicGlyphs.templateGrid,
-                      label: '面板',
-                      count: page.panels.length,
-                      expandGlyph: UiGlyphs.chevronLeft,
-                      side: _ComicStripSide.right,
-                      panelBackdrop: channelActive,
-                      onExpand: () {
-                        setState(() => _rightOpen = true);
-                        _saveSetting(
-                          StorageKeys.comicWorkspaceRightPanelVisible,
-                          true,
-                        );
-                      },
                     ),
+
+                  DragPreviewDivider(
+                    key: const Key('comic-left-resize-preview'),
+                    controller: _leftPreview,
+                    color: c.accent,
+                    collapseLabel: '松手收起左栏',
+                  ),
+                  DragPreviewDivider(
+                    key: const Key('comic-right-resize-preview'),
+                    controller: _rightPreview,
+                    color: c.accent,
+                  ),
                 ],
-              ),
-
-              // 左栏拖拽条
-              if (geom.leftOpen)
-                Positioned(
-                  left: geom.left - 4,
-                  top: 0,
-                  bottom: 0,
-                  width: 8,
-                  child: _ComicResizeHandle(
-                    key: const Key('comic-left-resize'),
-                    onStart: () => _leftPreview.start(geom.left, geom.left),
-                    onDrag: (dx) => _leftPreview.move(
-                      dx,
-                      resolve: (v) => v.clamp(_minLeft, _maxLeft),
-                      position: (v) => v,
-                    ),
-                    onCancel: _leftPreview.cancel,
-                    onEnd: () {
-                      final v = _leftPreview.finish();
-                      if (v != null) {
-                        setState(() => _leftWidth = v);
-                        _saveSetting(
-                          StorageKeys.comicWorkspaceLeftPanelWidth,
-                          v,
-                        );
-                      }
-                    },
-                  ),
-                ),
-
-              // 右栏拖拽条
-              if (geom.rightOpen)
-                Positioned(
-                  right: geom.right - 4,
-                  top: 0,
-                  bottom: 0,
-                  width: 8,
-                  child: _ComicResizeHandle(
-                    key: const Key('comic-right-resize'),
-                    onStart: () =>
-                        _rightPreview.start(geom.right, w - geom.right),
-                    onDrag: (dx) => _rightPreview.move(
-                      -dx,
-                      resolve: (v) => v.clamp(_minRight, _maxRight),
-                      position: (v) => w - v,
-                    ),
-                    onCancel: _rightPreview.cancel,
-                    onEnd: () {
-                      final v = _rightPreview.finish();
-                      if (v != null) {
-                        setState(() => _rightWidth = v);
-                        _saveSetting(
-                          StorageKeys.comicWorkspaceRightPanelWidth,
-                          v,
-                        );
-                      }
-                    },
-                  ),
-                ),
-
-              DragPreviewDivider(
-                key: const Key('comic-left-resize-preview'),
-                controller: _leftPreview,
-                color: c.accent,
-              ),
-              DragPreviewDivider(
-                key: const Key('comic-right-resize-preview'),
-                controller: _rightPreview,
-                color: c.accent,
-              ),
-            ],
-          );
-        },
-      ),
+              );
+            },
+          ),
         ),
       ),
     );

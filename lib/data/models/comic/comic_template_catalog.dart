@@ -36,10 +36,11 @@ class ComicCustomCategory {
 
   @override
   bool operator ==(Object other) =>
-      other is ComicCustomCategory &&
-      id == other.id &&
-      name == other.name &&
-      order == other.order;
+      identical(this, other) ||
+      (other is ComicCustomCategory &&
+          id == other.id &&
+          name == other.name &&
+          order == other.order);
 
   @override
   int get hashCode => Object.hash(id, name, order);
@@ -178,13 +179,14 @@ class ComicTemplateOverrides {
 
   @override
   bool operator ==(Object other) =>
-      other is ComicTemplateOverrides &&
-      _catalogEq.equals(customCategories, other.customCategories) &&
-      _catalogEq.equals(categoryOverrides, other.categoryOverrides) &&
-      _catalogEq.equals(orderByCategory, other.orderByCategory) &&
-      _catalogEq.equals(favoriteIds, other.favoriteIds) &&
-      _catalogEq.equals(hiddenIds, other.hiddenIds) &&
-      _catalogEq.equals(nameOverrides, other.nameOverrides);
+      identical(this, other) ||
+      (other is ComicTemplateOverrides &&
+          _catalogEq.equals(customCategories, other.customCategories) &&
+          _catalogEq.equals(categoryOverrides, other.categoryOverrides) &&
+          _catalogEq.equals(orderByCategory, other.orderByCategory) &&
+          _catalogEq.equals(favoriteIds, other.favoriteIds) &&
+          _catalogEq.equals(hiddenIds, other.hiddenIds) &&
+          _catalogEq.equals(nameOverrides, other.nameOverrides));
 
   @override
   int get hashCode => Object.hash(
@@ -219,13 +221,14 @@ class ComicResolvedTemplateCategory {
 
   @override
   bool operator ==(Object other) =>
-      other is ComicResolvedTemplateCategory &&
-      id == other.id &&
-      labelZh == other.labelZh &&
-      labelEn == other.labelEn &&
-      isCustomCategory == other.isCustomCategory &&
-      builtinCategory == other.builtinCategory &&
-      order == other.order;
+      identical(this, other) ||
+      (other is ComicResolvedTemplateCategory &&
+          id == other.id &&
+          labelZh == other.labelZh &&
+          labelEn == other.labelEn &&
+          isCustomCategory == other.isCustomCategory &&
+          builtinCategory == other.builtinCategory &&
+          order == other.order);
 
   @override
   int get hashCode =>

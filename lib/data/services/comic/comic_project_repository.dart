@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
@@ -31,10 +33,26 @@ class ComicProjectRepository {
   static const _uuid = Uuid();
   final Future<String> Function() _rootPathResolver;
 
+  String? _cachedRootPath;
+  bool _rootPrepared = false;
+  final Set<String> _preparedProjectDirs = <String>{};
+  List<ComicProjectSummary>? _cachedSummaries;
+
+  /// 性能基准测试专用计数器：统计 `index.json` 磁盘读取次数与 `project.json` 落盘次数。
+  @visibleForTesting
+  int debugIndexReadCount = 0;
+
+  @visibleForTesting
+  int debugProjectSaveCount = 0;
+
   Future<Directory> rootDir() async {
-    final dir = Directory(await _rootPathResolver());
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
+    final path = _cachedRootPath ??= await _rootPathResolver();
+    final dir = Directory(path);
+    if (!_rootPrepared) {
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      _rootPrepared = true;
     }
     return dir;
   }
@@ -42,10 +60,28 @@ class ComicProjectRepository {
   Future<Directory> projectDir(String projectId) async {
     final root = await rootDir();
     final dir = Directory(p.join(root.path, projectId));
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
+    if (!_preparedProjectDirs.contains(projectId)) {
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
     }
     return dir;
+  }
+
+  Future<void> _ensureProjectSubDirs(String projectId, Directory dir) async {
+    if (_preparedProjectDirs.contains(projectId)) return;
+    for (final sub in [
+      p.join('assets', 'panels'),
+      p.join('assets', 'refs'),
+      p.join('assets', 'stickers'),
+      'thumbnails',
+    ]) {
+      final subDir = Directory(p.join(dir.path, sub));
+      if (!await subDir.exists()) {
+        await subDir.create(recursive: true);
+      }
+    }
+    _preparedProjectDirs.add(projectId);
   }
 
   Future<File> _indexFile() async {
@@ -88,11 +124,17 @@ class ComicProjectRepository {
     }
   }
 
-  /// 读取全部工程摘要列表（按最近修改降序）。
-  Future<List<ComicProjectSummary>> listProjects() async {
+  /// 读取全部工程摘要列表（按最近修改降序；命中内存缓存时免重复读 `index.json`）。
+  Future<List<ComicProjectSummary>> listProjects({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _cachedSummaries != null) {
+      return List<ComicProjectSummary>.unmodifiable(_cachedSummaries!);
+    }
     final file = await _indexFile();
     if (await file.exists()) {
       try {
+        debugIndexReadCount++;
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is Map && decoded['projects'] is List) {
           final items = (decoded['projects'] as List)
@@ -104,7 +146,8 @@ class ComicProjectRepository {
               .where((e) => e.id.isNotEmpty)
               .toList();
           items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-          return items;
+          _cachedSummaries = List<ComicProjectSummary>.unmodifiable(items);
+          return _cachedSummaries!;
         }
       } catch (e) {
         AppLogger.w('读取漫画工程索引失败，尝试扫描目录重建: $e', 'ComicProjectRepo');
@@ -133,8 +176,9 @@ class ComicProjectRepository {
       }
     }
     summaries.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    _cachedSummaries = List<ComicProjectSummary>.unmodifiable(summaries);
     await _writeIndex(summaries);
-    return summaries;
+    return _cachedSummaries!;
   }
 
   Future<void> _writeIndex(List<ComicProjectSummary> summaries) async {
@@ -193,31 +237,32 @@ class ComicProjectRepository {
     }
   }
 
-  /// 原子保存完整漫画工程并同步更新索引。
-  Future<void> saveProject(
+  static int _estimateProjectComplexity(ComicProject project) {
+    var nodes = project.pages.length;
+    for (final page in project.pages) {
+      nodes += page.panels.length * 4 + page.elements.length + page.strokes.length;
+    }
+    return nodes;
+  }
+
+  /// 原子保存完整漫画工程并同步更新索引；直接返回最新工程摘要列表避免二次读盘。
+  Future<List<ComicProjectSummary>> saveProject(
     ComicProject project, {
     String? coverThumbnailPath,
   }) async {
     final dir = await projectDir(project.id);
-    for (final sub in [
-      p.join('assets', 'panels'),
-      p.join('assets', 'refs'),
-      p.join('assets', 'stickers'),
-      'thumbnails',
-    ]) {
-      final subDir = Directory(p.join(dir.path, sub));
-      if (!await subDir.exists()) {
-        await subDir.create(recursive: true);
-      }
-    }
+    await _ensureProjectSubDirs(project.id, dir);
+
+    final jsonMap = project.toJson();
+    final encoded = _estimateProjectComplexity(project) >= 24
+        ? await Isolate.run(() => jsonEncode(jsonMap))
+        : jsonEncode(jsonMap);
 
     final file = File(p.join(dir.path, 'project.json'));
-    await _atomicWriteString(
-      file,
-      const JsonEncoder.withIndent('  ').convert(project.toJson()),
-    );
+    await _atomicWriteString(file, encoded);
+    debugProjectSaveCount++;
 
-    final summaries = await listProjects();
+    final summaries = _cachedSummaries ?? await listProjects();
     final nextSummary = project.toSummary(
       coverThumbnailPath: coverThumbnailPath,
     );
@@ -226,7 +271,10 @@ class ComicProjectRepository {
       ...summaries.where((s) => s.id != project.id),
     ];
     updated.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    await _writeIndex(updated);
+    final frozen = List<ComicProjectSummary>.unmodifiable(updated);
+    _cachedSummaries = frozen;
+    await _writeIndex(frozen);
+    return frozen;
   }
 
   /// 删除整个漫画工程目录并从索引移除。
@@ -236,8 +284,13 @@ class ComicProjectRepository {
     if (await dir.exists()) {
       await dir.delete(recursive: true);
     }
-    final summaries = await listProjects();
-    await _writeIndex(summaries.where((s) => s.id != projectId).toList());
+    _preparedProjectDirs.remove(projectId);
+    final summaries = _cachedSummaries ?? await listProjects();
+    final remaining = List<ComicProjectSummary>.unmodifiable(
+      summaries.where((s) => s.id != projectId),
+    );
+    _cachedSummaries = remaining;
+    await _writeIndex(remaining);
   }
 
   /// 将相对工程目录的资源路径解析为绝对 [File]（防路径穿越）。

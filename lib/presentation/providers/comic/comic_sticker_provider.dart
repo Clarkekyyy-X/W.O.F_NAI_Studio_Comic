@@ -55,20 +55,30 @@ class ComicStickerLibraryState {
   final bool showMatureEffects;
   final String? customFolderPath;
 
-  List<ComicStickerEntry> get allItems => <ComicStickerEntry>[
-    ...builtinItems,
-    ...customItems,
-  ];
+  static final Expando<List<ComicStickerEntry>> _allItemsCache =
+      Expando<List<ComicStickerEntry>>('comicStickerAllItems');
+  static final Expando<List<ComicExternalStickerSource>>
+  _allExternalSourcesCache = Expando<List<ComicExternalStickerSource>>(
+    'comicStickerExternalSources',
+  );
+
+  List<ComicStickerEntry> get allItems => _allItemsCache[this] ??=
+      List<ComicStickerEntry>.unmodifiable(<ComicStickerEntry>[
+        ...builtinItems,
+        ...customItems,
+      ]);
 
   /// 结合 `showMatureEffects` 开关过滤后的可见分区列表。
   List<ComicStickerPackInfo> get visiblePacks => packs
       .where((pack) => showMatureEffects || !pack.isMature)
       .toList(growable: false);
 
-  /// 展平的全部推荐外部素材站列表。
-  List<ComicExternalStickerSource> get allExternalSources => externalCategories
-      .expand((cat) => cat.sources)
-      .toList(growable: false);
+  /// 展平的全部推荐外部素材站列表（以 `externalCategories` 为键记忆化，无关状态更新保持 `identical` 引用）。
+  List<ComicExternalStickerSource> get allExternalSources =>
+      _allExternalSourcesCache[externalCategories] ??=
+          List<ComicExternalStickerSource>.unmodifiable(
+            externalCategories.expand((cat) => cat.sources),
+          );
 
   /// 按 ID 快速索引（内置 + 自定义）。
   ComicStickerEntry? findById(String id) {

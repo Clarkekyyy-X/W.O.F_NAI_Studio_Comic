@@ -141,13 +141,26 @@ class ComicWorkspaceState {
     return null;
   }
 
-  List<ComicTemplate> get allTemplates => [
-    ...customTemplates,
-    ...builtinComicTemplates,
-  ];
+  static final Expando<List<ComicTemplate>> _allTemplatesCache =
+      Expando<List<ComicTemplate>>('comicAllTemplates');
+  static final Expando<List<ComicResolvedTemplateCategory>>
+  _resolvedCategoriesCache = Expando<List<ComicResolvedTemplateCategory>>(
+    'comicResolvedCategories',
+  );
 
-  /// 聚合内置 10+1 分类与用户新建自定义分类（供模板栏与模板管理中心直接消费）。
-  List<ComicResolvedTemplateCategory> get resolvedCategories {
+  /// 全量模板列表（以 `customTemplates` 实例为键记忆化，无关状态 `copyWith` 后仍保持 `identical` 引用）。
+  List<ComicTemplate> get allTemplates => _allTemplatesCache[customTemplates] ??=
+      List<ComicTemplate>.unmodifiable([
+        ...customTemplates,
+        ...builtinComicTemplates,
+      ]);
+
+  /// 聚合内置 10+1 分类与用户新建自定义分类（以 `templateOverrides` 实例为键记忆化，确保 `.select` 零假阳性通知）。
+  List<ComicResolvedTemplateCategory> get resolvedCategories =>
+      _resolvedCategoriesCache[templateOverrides] ??=
+          _buildResolvedCategories();
+
+  List<ComicResolvedTemplateCategory> _buildResolvedCategories() {
     final result = <ComicResolvedTemplateCategory>[];
     var order = 0;
     for (final cat in ComicTemplateCategory.values) {
@@ -175,7 +188,7 @@ class ComicWorkspaceState {
         ),
       );
     }
-    return result;
+    return List<ComicResolvedTemplateCategory>.unmodifiable(result);
   }
 
   /// 计算模板当前实际归属分类 ID（覆盖配置优先于模板默认分类）。
@@ -332,15 +345,25 @@ class _ComicHistorySnapshot {
 /// 漫画工作台状态管理器（50 步 Undo/Redo、拖拽临时态、防抖自动保存、无限画布多页总览与全套编辑操作）。
 class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
   static const int maxHistoryDepth = 50;
-  static const Duration autoSaveDelay = Duration(milliseconds: 500);
+  static const Duration autoSaveDelay = Duration(milliseconds: 800);
+  static const Duration undoCoalesceWindow = Duration(milliseconds: 450);
   static const _uuid = Uuid();
   static final RegExp _defaultPageTitlePattern = RegExp(r'^第\s*(\d+)\s*页$');
 
   final List<_ComicHistorySnapshot> _undoStack = [];
   final List<_ComicHistorySnapshot> _redoStack = [];
   ComicPage? _dragStartPage;
+  bool _dragMutated = false;
+  String? _lastUndoCoalesceKey;
+  DateTime? _lastUndoCoalesceAt;
   Timer? _autoSaveTimer;
   Future<void>? _savingFuture;
+
+  /// 当前 Undo 栈深度（供性能与防刷爆单测断言）。
+  int get undoHistoryLength => _undoStack.length;
+
+  /// 当前 Redo 栈深度。
+  int get redoHistoryLength => _redoStack.length;
 
   ComicProjectRepository get _projectRepo =>
       ref.read(comicProjectRepositoryProvider);
@@ -413,6 +436,14 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     _undoStack.clear();
     _redoStack.clear();
     _dragStartPage = null;
+    _dragMutated = false;
+    _lastUndoCoalesceKey = null;
+    _lastUndoCoalesceAt = null;
+  }
+
+  void _resetUndoCoalesce() {
+    _lastUndoCoalesceKey = null;
+    _lastUndoCoalesceAt = null;
   }
 
   void _scheduleAutoSave() {
@@ -422,7 +453,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     });
   }
 
-  /// 立即将当前工程原子落盘。
+  /// 立即将当前工程原子落盘（复用 `saveProject` 返回摘要避免二次读盘，并自动补发并发编辑尾随保存）。
   Future<void> saveNow() async {
     _autoSaveTimer?.cancel();
     final current = state.project;
@@ -433,16 +464,19 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     }
     final target = state.project;
     if (target == null) return;
-    state = state.copyWith(isSaving: true);
+    if (!state.isSaving) {
+      state = state.copyWith(isSaving: true);
+    }
     final future = () async {
+      var hasTrailingEdits = false;
       try {
-        await _projectRepo.saveProject(target);
-        final summaries = await _projectRepo.listProjects();
+        final summaries = await _projectRepo.saveProject(target);
         if (state.project?.id == target.id) {
+          hasTrailingEdits = !identical(state.project, target);
           state = state.copyWith(
             projects: summaries,
             isSaving: false,
-            isDirty: state.project != target,
+            isDirty: hasTrailingEdits,
             lastSavedAt: DateTime.now(),
           );
         } else {
@@ -453,6 +487,9 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
         state = state.copyWith(isSaving: false, noticeMessage: '保存失败：$e');
       } finally {
         _savingFuture = null;
+      }
+      if (hasTrailingEdits) {
+        _scheduleAutoSave();
       }
     }();
     _savingFuture = future;
@@ -492,6 +529,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     if (project == null || nextPages.isEmpty) return;
 
     if (recordUndo) {
+      _resetUndoCoalesce();
       _pushProjectUndo(project);
     }
 
@@ -548,20 +586,32 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     ComicPage nextPage, {
     bool recordUndo = true,
     bool markDirty = true,
+    String? coalesceKey,
   }) {
     final project = state.project;
     final current = state.activePage;
     if (project == null || current == null) return;
 
+    final now = DateTime.now();
     final normalized = nextPage
         .ensureLayers()
-        .copyWith(updatedAt: DateTime.now());
+        .copyWith(updatedAt: now);
     if (recordUndo) {
-      final baseline = _dragStartPage ?? current;
-      final beforePages = [
-        for (final p in project.pages) p.id == baseline.id ? baseline : p,
-      ];
-      _pushUndoSnapshot(beforePages, project.activePageId);
+      final shouldCoalesce =
+          coalesceKey != null &&
+          coalesceKey == _lastUndoCoalesceKey &&
+          _lastUndoCoalesceAt != null &&
+          now.difference(_lastUndoCoalesceAt!) <= undoCoalesceWindow &&
+          _undoStack.isNotEmpty;
+      if (!shouldCoalesce) {
+        final baseline = _dragStartPage ?? current;
+        final beforePages = [
+          for (final p in project.pages) p.id == baseline.id ? baseline : p,
+        ];
+        _pushUndoSnapshot(beforePages, project.activePageId);
+      }
+      _lastUndoCoalesceKey = coalesceKey;
+      _lastUndoCoalesceAt = coalesceKey != null ? now : null;
     }
 
     final updatedPages = [
@@ -569,7 +619,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     ];
     final nextProject = project.copyWith(
       pages: updatedPages,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
     state = state.copyWith(
       project: nextProject,
@@ -599,6 +649,8 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
       _redoStack.removeAt(0);
     }
     _dragStartPage = null;
+    _dragMutated = false;
+    _resetUndoCoalesce();
     _commitProjectPages(
       previous.pages,
       activePageId: previous.activePageId,
@@ -612,6 +664,8 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     final next = _redoStack.removeLast();
     _pushUndoSnapshot(project.pages, project.activePageId, clearRedo: false);
     _dragStartPage = null;
+    _dragMutated = false;
+    _resetUndoCoalesce();
     _commitProjectPages(
       next.pages,
       activePageId: next.activePageId,
@@ -627,10 +681,14 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     final page = state.activePage;
     if (page == null) return;
     _dragStartPage = page;
+    _dragMutated = false;
+    _resetUndoCoalesce();
     state = state.copyWith(ephemeralPage: page);
   }
 
   void updateEphemeralPage(ComicPage page) {
+    if (identical(page, state.ephemeralPage)) return;
+    _dragMutated = true;
     state = state.copyWith(ephemeralPage: page);
   }
 
@@ -638,9 +696,11 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     final project = state.project;
     final draft = state.ephemeralPage;
     final before = _dragStartPage;
+    final mutated = _dragMutated;
     _dragStartPage = null;
+    _dragMutated = false;
     if (draft == null) return;
-    if (before != null && draft == before) {
+    if (!mutated || (before != null && identical(draft, before)) || (before != null && draft == before)) {
       state = state.copyWith(clearEphemeralPage: true);
       return;
     }
@@ -655,7 +715,10 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
 
   void cancelPageDrag() {
     _dragStartPage = null;
-    state = state.copyWith(clearEphemeralPage: true);
+    _dragMutated = false;
+    if (state.ephemeralPage != null) {
+      state = state.copyWith(clearEphemeralPage: true);
+    }
   }
 
   // ==========================================================================
@@ -2388,6 +2451,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
               p,
         ],
       ),
+      coalesceKey: 'panel_img:$panelId',
     );
   }
 
@@ -2524,17 +2588,29 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
 
   void updateElement(
     String elementId,
-    ComicElement Function(ComicElement current) updater,
-  ) {
+    ComicElement Function(ComicElement current) updater, {
+    bool coalesceUndo = true,
+  }) {
     final page = state.activePage;
     if (page == null) return;
+    var changed = false;
+    final nextElements = [
+      for (final e in page.elements)
+        if (e.id == elementId)
+          () {
+            final updated = updater(e);
+            if (!identical(updated, e) && updated != e) {
+              changed = true;
+            }
+            return updated;
+          }()
+        else
+          e,
+    ];
+    if (!changed) return;
     _commitActivePage(
-      page.copyWith(
-        elements: [
-          for (final e in page.elements)
-            e.id == elementId ? updater(e) : e,
-        ],
-      ),
+      page.copyWith(elements: nextElements),
+      coalesceKey: coalesceUndo ? 'el:$elementId' : null,
     );
   }
 
@@ -2699,13 +2775,17 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
   void setLayerOpacity(String layerId, double opacity) {
     final page = state.activePage;
     if (page == null) return;
+    final clamped = opacity.clamp(0.0, 1.0);
+    final existing = page.layers.where((l) => l.id == layerId).firstOrNull;
+    if (existing == null || existing.opacity == clamped) return;
     _commitActivePage(
       page.copyWith(
         layers: [
           for (final l in page.layers)
-            l.id == layerId ? l.copyWith(opacity: opacity.clamp(0.0, 1.0)) : l,
+            l.id == layerId ? l.copyWith(opacity: clamped) : l,
         ],
       ),
+      coalesceKey: 'layer_opacity:$layerId',
     );
   }
 
@@ -2843,3 +2923,71 @@ final comicWorkspaceProvider =
     NotifierProvider<ComicWorkspaceNotifier, ComicWorkspaceState>(
       ComicWorkspaceNotifier.new,
     );
+
+// ============================================================================
+// 细粒度状态切片 Providers（供三栏 UI 与画布按需 select，隔离无关状态变动）
+// ============================================================================
+
+/// 当前展示页切片（拖拽中优先返回 `ephemeralPage`，其余返回正式当前页）。
+final comicDisplayPageProvider = Provider<ComicPage?>(
+  (ref) => ref.watch(comicWorkspaceProvider.select((s) => s.displayPage)),
+);
+
+/// 当前选中分镜切片（仅在当前分镜对象变化时通知，隔离其他分镜/气泡/保存态变化）。
+final comicSelectedPanelProvider = Provider<ComicPanel?>(
+  (ref) => ref.watch(comicWorkspaceProvider.select((s) => s.selectedPanel)),
+);
+
+/// 当前选中元素（气泡/文字/贴纸）切片。
+final comicSelectedElementProvider = Provider<ComicElement?>(
+  (ref) => ref.watch(comicWorkspaceProvider.select((s) => s.selectedElement)),
+);
+
+/// 当前画布视图模式切片（总览 vs 单页精编）。
+final comicViewModeProvider = Provider<ComicViewMode>(
+  (ref) => ref.watch(comicWorkspaceProvider.select((s) => s.viewMode)),
+);
+
+/// 保存态切片（隔离 `isSaving` / `isDirty` 翻转不触发左侧生图编辑列或右侧抽屉重建）。
+final comicSaveStatusSliceProvider =
+    Provider<({bool isDirty, bool isSaving, DateTime? lastSavedAt})>(
+      (ref) => ref.watch(
+        comicWorkspaceProvider.select(
+          (s) => (
+            isDirty: s.isDirty,
+            isSaving: s.isSaving,
+            lastSavedAt: s.lastSavedAt,
+          ),
+        ),
+      ),
+    );
+
+/// 模板目录切片（仅在自定义模板、覆盖配置或 RTL 镜像变更时通知）。
+final comicTemplateCatalogSliceProvider = Provider<
+  ({
+    List<ComicTemplate> customTemplates,
+    ComicTemplateOverrides overrides,
+    List<ComicResolvedTemplateCategory> resolvedCategories,
+    bool mirrorRtl,
+  })
+>(
+  (ref) => ref.watch(
+    comicWorkspaceProvider.select(
+      (s) => (
+        customTemplates: s.customTemplates,
+        overrides: s.templateOverrides,
+        resolvedCategories: s.resolvedCategories,
+        mirrorRtl: s.mirrorTemplateForRtl,
+      ),
+    ),
+  ),
+);
+
+/// 撤销/重做可用态切片。
+final comicUndoRedoSliceProvider = Provider<({bool canUndo, bool canRedo})>(
+  (ref) => ref.watch(
+    comicWorkspaceProvider.select(
+      (s) => (canUndo: s.canUndo, canRedo: s.canRedo),
+    ),
+  ),
+);

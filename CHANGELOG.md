@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [2.8.0-comic.1] - 2026-12-08
+
+### 上游同步与漫画工作台 2.0 深度性能优化（Comic Edition）
+
+- **同步官方 `W.O.F NAI Studio v2.8.0`**：完整吸收上游 `v2.8.0` 全部改动（主生图页左右栏拖拽折叠与毛玻璃浮岛、NovelAI 合规手动逐次生图与按像素上限夹紧张数、内置 Agent 升级至 Pi `1.8.0`、五语界面与补全释义/百科多语言优化），并完成漫画工作台对新折叠栏 API 与 `_stripWidth` 的无缝适配。
+- **漫画画布渲染管线深度优化**：
+  - 拆分 **Layer 0 静态页（独立 `RepaintBoundary` + GPU `Matrix4` 相机变换）**、**Layer 0.5 单对象拖拽草稿层** 与 **Layer 1 交互覆层**，平移/缩放/切割/单元素拖拽期间静态底图与外层工具栏 0 重绘/0 重建；
+  - 新增文字排版 `ui.Picture` LRU 缓存（自动释放原生 `TextPainter` 段落）、平铺网点 `ui.ImageShader` / 气泡与速度线 `Path` / 编号徽章 LRU 缓存，以及 O(1) `decodedImagesRevision` 快路径彻底消除 `shouldRepaint` 假阳性；
+  - 交互拖拽/总览缩略卡自适应 `FilterQuality.low`，贴纸库接入按 DPR 计算的 `cacheWidth` 显著降低显存占用。
+- **状态管理、持久化与导出优化**：
+  - 全量漫画模型 `operator ==` 补齐 `identical` O(1) 短路，三栏面板拆分为细粒度 `.select(...)` 独立隔离订阅与稳定快照缓存；
+  - 连续滑块/拖拽支持 450ms Undo 事务合并与 800ms 防抖落盘，消除冗余目录 `stat` 与双重 `index.json` 读盘，重工程 JSON 编码卸载至后台 Isolate；
+  - 跨页拆分导出复用单次 `ui.Picture` 光栅化，整本 ZIP 导出跨页共享贴纸纹理缓存；新增 13 项渲染与状态性能基准自动化测试（`test/comic/` 58/58 全绿）。
+
 ## [2.8.0] - 2026-12-06
 
 ### NovelAI 服务使用合规调整

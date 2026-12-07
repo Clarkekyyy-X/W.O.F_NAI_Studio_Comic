@@ -964,13 +964,15 @@ class _ComicRightDrawerState extends State<ComicRightDrawer> {
                                   child: Stack(
                                     children: [
                                       Positioned.fill(
-                                        child: CustomPaint(
-                                          painter: ComicTemplateThumbPainter(
-                                            template: tpl,
-                                            colors: c,
-                                            mirrorRtl: widget
-                                                .state
-                                                .mirrorTemplateForRtl,
+                                        child: RepaintBoundary(
+                                          child: CustomPaint(
+                                            painter: ComicTemplateThumbPainter(
+                                              template: tpl,
+                                              colors: c,
+                                              mirrorRtl: widget
+                                                  .state
+                                                  .mirrorTemplateForRtl,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -1841,10 +1843,12 @@ class _ComicRightDrawerState extends State<ComicRightDrawer> {
                               border: Border.all(color: c.strong, width: 0.8),
                             ),
                             clipBehavior: Clip.antiAlias,
-                            child: CustomPaint(
-                              painter: ComicPageMiniPainter(
-                                page: page,
-                                colors: c,
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                painter: ComicPageMiniPainter(
+                                  page: page,
+                                  colors: c,
+                                ),
                               ),
                             ),
                           ),
@@ -2267,57 +2271,64 @@ class _StickerGridTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ui;
-    final preview = _buildPreviewWidget(c);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final thumbCachePx = (96 * dpr).round().clamp(64, 256);
+    final preview = _buildPreviewWidget(c, thumbCachePx);
 
-    final tile = Tooltip(
-      message: '${item.nameZh}\n点击插入或拖到画布指定位置',
-      waitDuration: const Duration(milliseconds: 350),
-      child: UiPressable(
-        onTap: onTap,
-        builder: (context, hover) => Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(color: hover ? c.accent : c.line),
-            color: c.card,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CustomPaint(painter: _CheckerboardPainter(c)),
-                    Padding(padding: const EdgeInsets.all(4), child: preview),
-                    if (hover || item.isFavorite)
-                      Positioned(
-                        right: 2,
-                        top: 2,
-                        child: GenIb(
-                          glyph: UiGlyphs.heart,
-                          size: 18,
-                          glyphSize: 10,
-                          filled: item.isFavorite,
-                          color: item.isFavorite ? c.fav : c.muted,
-                          onTap: onToggleFavorite,
+    final tile = RepaintBoundary(
+      child: Tooltip(
+        message: '${item.nameZh}\n点击插入或拖到画布指定位置',
+        waitDuration: const Duration(milliseconds: 350),
+        child: UiPressable(
+          onTap: onTap,
+          builder: (context, hover) => Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: hover ? c.accent : c.line),
+              color: c.card,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(painter: _CheckerboardPainter(c)),
+                      Padding(padding: const EdgeInsets.all(4), child: preview),
+                      if (hover || item.isFavorite)
+                        Positioned(
+                          right: 2,
+                          top: 2,
+                          child: GenIb(
+                            glyph: UiGlyphs.heart,
+                            size: 18,
+                            glyphSize: 10,
+                            filled: item.isFavorite,
+                            color: item.isFavorite ? c.fav : c.muted,
+                            onTap: onToggleFavorite,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                color: GenFormat.softBg(c),
-                child: Text(
-                  item.nameZh,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: UiText.sans(10, color: c.muted, height: 1.1),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 3,
+                  ),
+                  color: GenFormat.softBg(c),
+                  child: Text(
+                    item.nameZh,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: UiText.sans(10, color: c.muted, height: 1.1),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -2344,9 +2355,13 @@ class _StickerGridTile extends StatelessWidget {
     );
   }
 
-  Widget _buildPreviewWidget(UiColors c) {
+  Widget _buildPreviewWidget(UiColors c, int cacheWidthPx) {
     if (decodedImage != null) {
-      return RawImage(image: decodedImage, fit: BoxFit.contain);
+      return RawImage(
+        image: decodedImage,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.low,
+      );
     }
     if (item.isBuiltin) {
       if (item.isSvg) {
@@ -2359,6 +2374,8 @@ class _StickerGridTile extends StatelessWidget {
       return Image.asset(
         item.assetPath,
         fit: BoxFit.contain,
+        cacheWidth: cacheWidthPx,
+        filterQuality: FilterQuality.low,
         errorBuilder: (_, _, _) => Center(
           child: UiGlyph(ComicGlyphs.sticker, size: 18, color: c.faint),
         ),
@@ -2375,6 +2392,8 @@ class _StickerGridTile extends StatelessWidget {
     return Image.file(
       file,
       fit: BoxFit.contain,
+      cacheWidth: cacheWidthPx,
+      filterQuality: FilterQuality.low,
       errorBuilder: (_, _, _) => Center(
         child: UiGlyph(ComicGlyphs.sticker, size: 18, color: c.faint),
       ),
