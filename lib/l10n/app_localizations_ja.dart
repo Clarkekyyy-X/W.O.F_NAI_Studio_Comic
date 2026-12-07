@@ -566,11 +566,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settings_setAsDefaultSuccess => 'デフォルトのアカウントとして設定';
 
   @override
-  String generation_cooldownRemaining(Object seconds) {
-    return 'あと$seconds秒';
-  }
-
-  @override
   String get generation_generating => '生成中...';
 
   @override
@@ -3857,10 +3852,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get tips_studio_trick_6 =>
       '翻訳ブロックを中クリックすると、原文と訳文を切り替えられます。AI の翻訳がどれだけ優秀でも、たまには原文をのぞいて cat ears が変なものになっていないか確かめましょう。';
-
-  @override
-  String get tips_studio_trick_7 =>
-      '設定の「画像生成の頻度を制限」を使うと、生成と生成のあいだに強制クールダウンを入れられます。少しランダムな揺らぎも足せば、リズムが機械っぽくなりません。のんびり回す夜にも、手が止まらない自分にも。';
 
   @override
   String get tips_studio_wolf_1 =>
@@ -11182,11 +11173,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get explore_busy => '生成中';
 
   @override
-  String explore_cooldown(Object seconds) {
-    return 'クールダウン $seconds 秒';
-  }
-
-  @override
   String get explore_insufficient => 'Anlas が足りません';
 
   @override
@@ -11715,9 +11701,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get explore_noTarget => '遺伝対象がありません。順番またはランダムブロックで遺伝を有効にしてください。';
 
   @override
-  String get explore_firstBatch => '最初の子';
-
-  @override
   String get explore_createOnly => '作成のみ';
 
   @override
@@ -11870,9 +11853,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get explore_removedAtoms => '除外';
 
   @override
-  String get explore_genBatchUnit => '枚';
-
-  @override
   String get gen_cancel => 'キャンセル';
 
   @override
@@ -11913,6 +11893,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get gen_collapse => '折りたたむ';
+
+  @override
+  String get gen_releaseToCollapse => '離すと折りたたむ';
+
+  @override
+  String gen_switchModelTip(String model) {
+    return 'モデル切替（$model）';
+  }
 
   @override
   String get gen_copied => 'コピーしました';
@@ -12408,17 +12396,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get gen_countTip => '1 回のリクエストの枚数（1–4）';
 
   @override
-  String get gen_repeat => '繰り返し';
-
-  @override
-  String get gen_repeatTip => '連続で送るリクエスト数';
-
-  @override
-  String gen_repeatTotal(Object times, Object total) {
-    return '$times 回、計 $total 枚 · 押したまま左右にドラッグして調整';
-  }
-
-  @override
   String get gen_steps => 'ステップ';
 
   @override
@@ -12480,11 +12457,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get gen_stop => '生成を停止';
-
-  @override
-  String gen_cooldown(Object seconds) {
-    return 'クールダウン $seconds 秒';
-  }
 
   @override
   String get gen_officialEstimate => '公式目安';
@@ -14481,14 +14453,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String set_tileInterval(Object s, Object p) {
-    return '間隔 $s 秒 ± $p%';
-  }
-
-  @override
-  String get set_tileIntervalOff => '生成間隔なし';
-
-  @override
   String get set_recent => '最近の変更';
 
   @override
@@ -15025,7 +14989,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get set_scEmpty => '一致するショートカットはありません';
 
   @override
-  String get set_gnDesc => 'Anlas の消費、リクエスト間隔、プロンプト入力補助を設定します。';
+  String get set_gnDesc => 'Anlas の消費とプロンプト入力補助を設定します。';
 
   @override
   String get set_gnCost => 'Anlas 保護';
@@ -15061,27 +15025,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get set_gnFree => '無料';
-
-  @override
-  String get set_gnPace => 'リクエスト間隔';
-
-  @override
-  String get set_gnPaceSub => '連続生成のリクエスト間に待機し、サーバー負荷を減らします。';
-
-  @override
-  String get set_gnLimit => '生成間隔を制限';
-
-  @override
-  String get set_gnInterval => '間隔';
-
-  @override
-  String get set_gnJitter => 'ランダム変動';
-
-  @override
-  String get set_gnJitterSub => '間隔をランダムに増減';
-
-  @override
-  String get set_gnTimeline => 'この設定では 10 回のリクエストはこのような間隔です';
 
   @override
   String get set_gnInput => 'プロンプト入力';
@@ -16650,7 +16593,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get set_bkScopeProtect => 'プライバシーと生成保護';
 
   @override
-  String get set_bkScopeProtectSub => 'メタデータ、確認、高コスト警告、間隔';
+  String get set_bkScopeProtectSub => 'メタデータ、確認、高コスト警告';
 
   @override
   String get set_bkScopeShortcuts => 'ショートカット';
@@ -16817,9 +16760,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get set_off => 'オフ';
-
-  @override
-  String get set_unitSeconds => '秒';
 
   @override
   String get set_unsavedAgent => 'Agent の指示に未保存の変更があります';
@@ -17270,14 +17210,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ag_modeBypass => 'フルアクセス';
 
   @override
-  String get ag_modeBypassHint => 'すべて直接実行。無料操作は確認不要、有料操作は Agent 設定に従います';
+  String get ag_modeBypassHint => 'ローカルツールとコマンドは直接実行。生成とクラウド画像操作は毎回手動確認します';
 
   @override
   String get ag_bypassConfirmTitle => 'フルアクセスに切り替えますか？';
 
   @override
   String get ag_bypassConfirmBody =>
-      'Agent は確認せずにファイルの変更、コマンドの実行、未知のツールの呼び出しを行い、ワークスペース外のファイルも操作できます。無料生成は自動実行します。有料操作は既定で確認しますが、Agent 設定で確認を無効にできます。信頼できる作業のときだけ使ってください。';
+      'Agent は確認せずにファイルの変更、コマンドの実行、未知のツールの呼び出しを行い、ワークスペース外のファイルも操作できます。すべての生成およびクラウド画像操作は引き続き毎回手動確認が必要です。信頼できる作業のときだけ使ってください。';
 
   @override
   String get ag_bypassConfirmOk => '切り替える';
@@ -18970,11 +18910,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '調整が中断または失敗しました。再試行前にブロックを読み直してください。';
 
   @override
-  String gen_repeatDragTotal(int times, int total) {
-    return '$times 回 · 計 $total 枚';
-  }
-
-  @override
   String get set_cvGroupBatches => '一括生成の結果をグループ化';
 
   @override
@@ -19083,9 +19018,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get gen_menuNew => '新';
 
   @override
-  String get gen_repeatDragHint => '数字を左右にドラッグ · ダブルクリックで入力';
-
-  @override
   String get gen_groupBatchesOn => 'バッチごとに表示中 · クリックで1枚ずつ';
 
   @override
@@ -19150,13 +19082,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get set_agNextSuggestion => '次のメッセージ候補';
-
-  @override
-  String get set_agSkipPaidConfirmation => '有料操作も確認せず実行';
-
-  @override
-  String get set_agSkipPaidConfirmationSub =>
-      '完全アクセス時のみ有効です。無料操作は自動実行されます。有効にすると、Anlas を消費する生成や画像操作も確認せず実行します。';
 
   @override
   String get set_agNextSuggestionSub =>

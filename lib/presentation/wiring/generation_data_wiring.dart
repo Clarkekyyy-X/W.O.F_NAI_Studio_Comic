@@ -744,12 +744,13 @@ final _generationGenerateViewProvider = Provider.autoDispose
       final promptEmpty = ref.watch(
         generationRequestParamsProvider.select((r) => r.prompt.trim().isEmpty),
       );
-      final nSamples = ref.watch(
-        generationParamsNotifierProvider.select((p) => p.nSamples),
+      final size = ref.watch(
+        generationParamsNotifierProvider.select((p) => (p.width, p.height)),
       );
-      final count = ref.watch(imagesPerRequestProvider);
-      final cooldown = ref.watch(
-        generationCooldownProvider.select((c) => c.remainingSeconds),
+      final rawCount = ref.watch(imagesPerRequestProvider);
+      final count = rawCount.clamp(
+        1,
+        AnlasCalculator.maxImagesPerRequest(size.$1, size.$2),
       );
       final cost = ref.watch(estimatedCostProvider);
       final isThirdParty = ref.watch(
@@ -771,15 +772,13 @@ final _generationGenerateViewProvider = Provider.autoDispose
           : GenerateButtonCopy.pick(
               l10n: l,
               seed: ref.watch(generationCopySeedProvider),
-              count: nSamples * count,
+              count: count,
               now: now,
             );
       final runState = gen.isGenerating
           ? GenRunState.generating
           : busy || !isAuthenticated || promptEmpty
           ? GenRunState.blocked
-          : cooldown > 0
-          ? GenRunState.cooldown
           : GenRunState.ready;
       return GenGenerateData(
         state: runState,
@@ -788,11 +787,10 @@ final _generationGenerateViewProvider = Provider.autoDispose
         officialEstimate: isThirdParty,
         insufficient: insufficient,
         done: gen.done,
-        total: gen.isGenerating ? remaining : nSamples * count,
+        total: gen.isGenerating ? remaining : count,
         progress: gen.isGenerating
             ? ((gen.done + gen.progress) / remaining).clamp(0, 1)
             : null,
-        cooldown: cooldown,
         blocked: runState == GenRunState.blocked
             ? busy
                   ? l.kritaBridge_busyGenerating

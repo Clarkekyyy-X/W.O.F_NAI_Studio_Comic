@@ -297,12 +297,6 @@
   "settings_avatarUpdated": "アバターが更新されました",
   "settings_avatarRemoved": "アバターが削除されました",
   "settings_setAsDefaultSuccess": "デフォルトのアカウントとして設定",
-  "generation_cooldownRemaining": "あと{seconds}秒",
-  "@generation_cooldownRemaining": {
-    "placeholders": {
-      "seconds": {}
-    }
-  },
   "generation_generating": "生成中...",
   "generation_cancelGeneration": "生成のキャンセル",
   "generation_stopGeneration": "生成を停止",
@@ -2213,10 +2207,6 @@
   "tips_studio_trick_6": "翻訳ブロックを中クリックすると、原文と訳文を切り替えられます。AI の翻訳がどれだけ優秀でも、たまには原文をのぞいて cat ears が変なものになっていないか確かめましょう。",
   "@tips_studio_trick_6": {
     "description": "promptTranslation_guideMiddleText."
-  },
-  "tips_studio_trick_7": "設定の「画像生成の頻度を制限」を使うと、生成と生成のあいだに強制クールダウンを入れられます。少しランダムな揺らぎも足せば、リズムが機械っぽくなりません。のんびり回す夜にも、手が止まらない自分にも。",
-  "@tips_studio_trick_7": {
-    "description": "settings_limitGenerationIntervalTitle / settings_setGenerationIntervalJitterTitle."
   },
   "tips_studio_wolf_1": "ここはオオカミの巣。君が生成した画像は、ぼくがくわえて持ち帰って、ギャラリーにきちんと並べておく。正直、絵を描くより片付けのほうがずっと得意なんだ。",
   "tips_studio_wolf_2": "オオカミは夜目がきく。だから君が午前 3 時にまだここにいても、ぼくは何も言わない。黙ってもう一枚付き合うだけさ。",
@@ -6413,12 +6403,6 @@
   },
   "explore_stopGenerating": "生成を停止",
   "explore_busy": "生成中",
-  "explore_cooldown": "クールダウン {seconds} 秒",
-  "@explore_cooldown": {
-    "placeholders": {
-      "seconds": {}
-    }
-  },
   "explore_insufficient": "Anlas が足りません",
   "explore_count": "{count} 枚",
   "@explore_count": {
@@ -6785,7 +6769,6 @@
   "explore_targetBefore": "遺伝対象：",
   "explore_targetAfter": "の抽選結果を結合して親のプロンプトにします",
   "explore_noTarget": "遺伝対象がありません。順番またはランダムブロックで遺伝を有効にしてください。",
-  "explore_firstBatch": "最初の子",
   "explore_createOnly": "作成のみ",
   "explore_joinOnly": "追加のみ",
   "explore_createGenerate": "作成して {count} 枚生成",
@@ -6883,7 +6866,6 @@
     }
   },
   "explore_removedAtoms": "除外",
-  "explore_genBatchUnit": "枚",
   "gen_cancel": "キャンセル",
   "gen_close": "閉じる",
   "gen_done": "完了",
@@ -6898,6 +6880,15 @@
   "gen_removeConfirm": "外す",
   "gen_expand": "展開",
   "gen_collapse": "折りたたむ",
+  "gen_releaseToCollapse": "離すと折りたたむ",
+  "gen_switchModelTip": "モデル切替（{model}）",
+  "@gen_switchModelTip": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "gen_copied": "コピーしました",
   "gen_random": "ランダム",
   "gen_auto": "自動",
@@ -7122,15 +7113,6 @@
   "gen_swapSize": "幅と高さを入れ替え",
   "gen_count": "枚数",
   "gen_countTip": "1 回のリクエストの枚数（1–4）",
-  "gen_repeat": "繰り返し",
-  "gen_repeatTip": "連続で送るリクエスト数",
-  "gen_repeatTotal": "{times} 回、計 {total} 枚 · 押したまま左右にドラッグして調整",
-  "@gen_repeatTotal": {
-    "placeholders": {
-      "times": {},
-      "total": {}
-    }
-  },
   "gen_steps": "ステップ",
   "gen_guidance": "ガイダンス",
   "gen_guidanceTip": "高いほどプロンプトに忠実。高すぎると硬くなります（既定 5）",
@@ -7152,12 +7134,6 @@
   "gen_paramsOpen": "すべての設定を表示",
   "gen_paramsClose": "設定を閉じる",
   "gen_stop": "生成を停止",
-  "gen_cooldown": "クールダウン {seconds} 秒",
-  "@gen_cooldown": {
-    "placeholders": {
-      "seconds": {}
-    }
-  },
   "gen_officialEstimate": "公式目安",
   "gen_officialEstimateTip": "NovelAI 公式の料金に基づく目安です。実際の料金は中継サービスが決定します。",
   "gen_insufficient": "Anlas が足りません",
@@ -8166,14 +8142,6 @@
       "all": {}
     }
   },
-  "set_tileInterval": "間隔 {s} 秒 ± {p}%",
-  "@set_tileInterval": {
-    "placeholders": {
-      "s": {},
-      "p": {}
-    }
-  },
-  "set_tileIntervalOff": "生成間隔なし",
   "set_recent": "最近の変更",
   "set_recentSub": "自動保存 · 取り消し可",
   "set_recentEmpty": "変更はまだありません",
@@ -8445,7 +8413,7 @@
     }
   },
   "set_scEmpty": "一致するショートカットはありません",
-  "set_gnDesc": "Anlas の消費、リクエスト間隔、プロンプト入力補助を設定します。",
+  "set_gnDesc": "Anlas の消費とプロンプト入力補助を設定します。",
   "set_gnCost": "Anlas 保護",
   "set_gnCostSub": "しきい値を超えるリクエストは送信前に確認します。",
   "set_gnWarn": "高コスト警告",
@@ -8464,13 +8432,6 @@
   "set_gnWillWarn": "警告あり",
   "set_gnNoWarn": "警告なし",
   "set_gnFree": "無料",
-  "set_gnPace": "リクエスト間隔",
-  "set_gnPaceSub": "連続生成のリクエスト間に待機し、サーバー負荷を減らします。",
-  "set_gnLimit": "生成間隔を制限",
-  "set_gnInterval": "間隔",
-  "set_gnJitter": "ランダム変動",
-  "set_gnJitterSub": "間隔をランダムに増減",
-  "set_gnTimeline": "この設定では 10 回のリクエストはこのような間隔です",
   "set_gnInput": "プロンプト入力",
   "set_gnWheel": "ホイールで重み調整",
   "set_gnWheelSub": "タグ上でホイールを回して重みを変更",
@@ -9258,7 +9219,7 @@
   "set_bkScopeInput": "入力と補完",
   "set_bkScopeInputSub": "ホイール重み、関連タグ、補完",
   "set_bkScopeProtect": "プライバシーと生成保護",
-  "set_bkScopeProtectSub": "メタデータ、確認、高コスト警告、間隔",
+  "set_bkScopeProtectSub": "メタデータ、確認、高コスト警告",
   "set_bkScopeShortcuts": "ショートカット",
   "set_bkScopeShortcutsSub": "全 {n} 件",
   "@set_bkScopeShortcutsSub": {
@@ -9349,7 +9310,6 @@
   "set_listSep": "、",
   "set_on": "オン",
   "set_off": "オフ",
-  "set_unitSeconds": "秒",
   "set_unsavedAgent": "Agent の指示に未保存の変更があります",
   "set_accUnread": "未取得",
   "set_accBalanceUnread": "残高は未取得",
@@ -9557,9 +9517,9 @@
   "ag_quickEdit": "クイックメッセージを編集",
   "ag_quickSends": "クリックですぐ送信",
   "ag_modeBypass": "フルアクセス",
-  "ag_modeBypassHint": "すべて直接実行。無料操作は確認不要、有料操作は Agent 設定に従います",
+  "ag_modeBypassHint": "ローカルツールとコマンドは直接実行。生成とクラウド画像操作は毎回手動確認します",
   "ag_bypassConfirmTitle": "フルアクセスに切り替えますか？",
-  "ag_bypassConfirmBody": "Agent は確認せずにファイルの変更、コマンドの実行、未知のツールの呼び出しを行い、ワークスペース外のファイルも操作できます。無料生成は自動実行します。有料操作は既定で確認しますが、Agent 設定で確認を無効にできます。信頼できる作業のときだけ使ってください。",
+  "ag_bypassConfirmBody": "Agent は確認せずにファイルの変更、コマンドの実行、未知のツールの呼び出しを行い、ワークスペース外のファイルも操作できます。すべての生成およびクラウド画像操作は引き続き毎回手動確認が必要です。信頼できる作業のときだけ使ってください。",
   "ag_bypassConfirmOk": "切り替える",
   "ag_bypassConfirmSilence": "今後表示しない",
   "ag_menuDeleteChat": "チャットを削除",
@@ -10713,17 +10673,6 @@
   "gen_translateAdjustHint": "ブロックの調整方法を入力…",
   "gen_translateAdjustStartFailed": "調整を開始できません。モデルと Agent ランタイムを確認してください。",
   "gen_translateAdjustRunFailed": "調整が中断または失敗しました。再試行前にブロックを読み直してください。",
-  "gen_repeatDragTotal": "{times} 回 · 計 {total} 枚",
-  "@gen_repeatDragTotal": {
-    "placeholders": {
-      "times": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "set_cvGroupBatches": "一括生成の結果をグループ化",
   "set_cvGroupBatchesSub": "シンプルビューアーと無限キャンバスの両方に適用されます。オフにすると1枚ずつ表示し、履歴のサムネイルから各画像を選べます。",
   "gen_groupBatches": "グループ",
@@ -10755,7 +10704,6 @@
   "blocks_tempSaveConfirm": "保存",
   "blocks_tempShowOriginal": "ライブラリで元を表示",
   "gen_menuNew": "新",
-  "gen_repeatDragHint": "数字を左右にドラッグ · ダブルクリックで入力",
   "gen_groupBatchesOn": "バッチごとに表示中 · クリックで1枚ずつ",
   "gen_groupBatchesOff": "1枚ずつ表示中 · クリックでバッチごと",
   "blocks_presetCustom": "カスタム",
@@ -10832,8 +10780,6 @@
   "ag_commandCompactArgs": "[指示]",
   "ag_commandRenameArgs": "<名前>",
   "set_agNextSuggestion": "次のメッセージ候補",
-  "set_agSkipPaidConfirmation": "有料操作も確認せず実行",
-  "set_agSkipPaidConfirmationSub": "完全アクセス時のみ有効です。無料操作は自動実行されます。有効にすると、Anlas を消費する生成や画像操作も確認せず実行します。",
   "set_agNextSuggestionSub": "現在の会話モデルで次のメッセージを予測します。追加のトークンを使用します。Tab で採用。",
   "set_agCacheWarming": "プロンプトキャッシュの維持",
   "set_agCacheWarmingSub": "軽量なリクエストでキャッシュを延長し、後続の文脈処理を減らします。キャッシュの利用可否はプロバイダーによります。",

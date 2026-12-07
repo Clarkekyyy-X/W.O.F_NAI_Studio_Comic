@@ -7,8 +7,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nai_launcher/data/models/prompt_block/pill_document.dart';
+import 'package:nai_launcher/data/models/prompt_reading.dart';
 import 'package:nai_launcher/l10n/app_localizations.dart';
 import 'package:nai_launcher/presentation/themes/presets/geist_theme.dart';
+import 'package:nai_launcher/presentation/widgets/prompt/nai_syntax_controller.dart';
+import 'package:nai_launcher/presentation/widgets/prompt/unified/inline_prompt_readings.dart';
 import 'package:nai_launcher/presentation/ui/agent/agent_fixture.dart';
 import 'package:nai_launcher/presentation/ui/agent/agent_panel.dart';
 import 'package:nai_launcher/presentation/ui/agent/agent_parts.dart';
@@ -18,7 +21,7 @@ import 'package:nai_launcher/presentation/ui/blocks/blocks_instance.dart';
 import 'package:nai_launcher/presentation/ui/blocks/blocks_page.dart';
 import 'package:nai_launcher/presentation/ui/blocks/blocks_parts.dart';
 import 'package:nai_launcher/presentation/ui/channel/channel_contract.dart';
-import 'package:nai_launcher/presentation/ui/channel/channel_fixture.dart';
+import 'package:nai_launcher/presentation/ui/channel/channel_layer.dart';
 import 'package:nai_launcher/presentation/ui/explore/explore_contract.dart';
 import 'package:nai_launcher/presentation/ui/explore/explore_page.dart';
 import 'package:nai_launcher/presentation/ui/gen/gen_contract.dart';
@@ -26,6 +29,7 @@ import 'package:nai_launcher/presentation/ui/gen/gen_page.dart';
 import 'package:nai_launcher/presentation/ui/kit/ui_preview_image.dart';
 import 'package:nai_launcher/presentation/ui/nav/nav_contract.dart';
 import 'package:nai_launcher/presentation/ui/nav/nav_shell.dart';
+import 'package:nai_launcher/presentation/ui/online/codex_contract.dart';
 import 'package:nai_launcher/presentation/ui/online/online_contract.dart';
 import 'package:nai_launcher/presentation/ui/online/online_page.dart';
 import 'package:nai_launcher/presentation/ui/refs/refs_contract.dart';
@@ -150,6 +154,176 @@ Widget promptEditor(ReadmeData d, GenEditorTarget target) {
   );
 }
 
+class _TranslationShowcase extends StatefulWidget {
+  const _TranslationShowcase({required this.d});
+  final ReadmeData d;
+
+  @override
+  State<_TranslationShowcase> createState() => _TranslationShowcaseState();
+}
+
+class _TranslationShowcaseState extends State<_TranslationShowcase> {
+  static const _sourceText =
+      '1girl, solo, silver hair, 1.2::starry sky::, night, '
+      'standing in a field of glowing flowers under moonlight, '
+      'soft rim light, cinematic lighting, depth of field';
+
+  late final NaiSyntaxController _controller;
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = NaiSyntaxController(text: _sourceText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  List<PromptReading> _buildReadings(ReadmeData d) {
+    final pairs = <(String, String, bool)>[
+      ('1girl', d.tr('1名女孩', '1 girl'), false),
+      ('solo', d.tr('单人', 'solo'), false),
+      ('silver hair', d.tr('银发', 'silver hair'), false),
+      ('1.2::starry sky::', d.tr('星空', 'starry sky'), false),
+      ('night', d.tr('夜晚', 'night'), false),
+      (
+        'standing in a field of glowing flowers under moonlight',
+        d.tr('站在月光下发光的花海中', 'standing among glowing flowers in moonlight'),
+        false,
+      ),
+      ('soft rim light', '', true),
+      ('cinematic lighting', d.tr('电影级光影', 'cinematic lighting'), false),
+      ('depth of field', d.tr('景深', 'depth of field'), false),
+    ];
+    final result = <PromptReading>[];
+    var cursor = 0;
+    for (final (src, trans, pending) in pairs) {
+      final start = _sourceText.indexOf(src, cursor);
+      if (start < 0) continue;
+      final end = start + src.length;
+      cursor = end;
+      result.add(
+        PromptReading(
+          start: start,
+          end: end,
+          source: src,
+          translation: trans,
+          languageCode: d.locale,
+          needsReview: pending,
+          perSegment: true,
+        ),
+      );
+    }
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.d;
+    final cs = Theme.of(context).colorScheme;
+    final readings = _buildReadings(d);
+    return Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            d.tr(
+              '轻量翻译与翻译块 · 双语阅读',
+              'Lightweight translation & Translation blocks',
+            ),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            d.tr(
+              '生成始终使用英文原文，翻译仅用于阅读与校对；请求时自动附带本地标签与 Wiki 命中术语表。',
+              'Generation always uses the original prompt; a local tag & Wiki glossary prevents mistranslations.',
+            ),
+            style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            d.tr(
+              '轻量翻译（默认）· 原文下方逐项显示译文，直接编辑英文，改动项标出待更新',
+              'Lightweight translation (default) · Inline readings below editable source with pending indicators',
+            ),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: cs.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: InlinePromptReadings(
+              controller: _controller,
+              focusNode: _focusNode,
+              readings: readings,
+              style: TextStyle(fontSize: 14, height: 1.5, color: cs.onSurface),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+              builder: (context, view) {
+                final sourceStyle = TextStyle(
+                  fontSize: 14,
+                  height: 1.5,
+                  color: cs.onSurface,
+                );
+                return TextField(
+                  controller: view,
+                  focusNode: _focusNode,
+                  maxLines: null,
+                  readOnly: true,
+                  style: sourceStyle,
+                  strutStyle: StrutStyle.fromTextStyle(sourceStyle),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.fromLTRB(14, 12, 14, 24),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            d.tr(
+              '翻译块（可选切换）· 中键在原文与译文间切换，左键打开编辑窗',
+              'Translation blocks (optional) · Middle-click to toggle original/translation, left-click to edit',
+            ),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: promptEditor(d, const GenEditorTarget.base()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 Widget generation(
   ReadmeData d, {
   String scene = 'hero',
@@ -165,7 +339,13 @@ Widget generation(
   );
   final dock = scene == 'blocks-dock';
   final agent = scene == 'gen-agent';
-  final data = d.gen(dockOpen: dock, compact: agent, channel: settings);
+  final collapsed = scene == 'hero-collapsed';
+  final data = d.gen(
+    dockOpen: dock,
+    compact: agent,
+    collapsed: collapsed,
+    channel: settings,
+  );
   final page = GenerationPage(
     data: scene == 'tools-upscale'
         ? data.copyWith(
@@ -272,7 +452,11 @@ Future<void> capture(
 ) async {
   await warmImages(t, images);
   await t.pump(const Duration(milliseconds: 250));
-  final texts = scanText(t, '$locale/$name');
+  final texts = scanText(
+    t,
+    '$locale/$name',
+    allowedExact: name == 'online-codex' ? const {'NSFW'} : const {},
+  );
   if (name == 'agent-card-promptset') {
     final card = find.byType(AgentPromptSetCard);
     expect(card, findsOneWidget);
@@ -372,10 +556,12 @@ Future<void> capture(
   }
   if (name == 'translation' || name == 'tag-expansion') {
     final expected = name == 'translation'
-        ? (locale == 'en' ? 'Prompt · Bilingual reading' : '提示词 · 双语阅读')
+        ? (locale == 'en'
+              ? 'Lightweight translation & Translation blocks'
+              : '轻量翻译与翻译块 · 双语阅读')
         : (locale == 'en'
-              ? 'Tag expansion · Local semantic search'
-              : '标签扩展 · 本地语义推荐');
+              ? 'Tag expansion · Semantic search, related panel & mini-Wiki'
+              : '标签扩展 · 语义检索、关联侧栏与小百科配图');
     expect(texts, contains(expected), reason: 'Localized host title');
   }
   expect(t.takeException(), isNull, reason: '$locale/$name rendering error');
@@ -487,6 +673,7 @@ void main() {
   const names = [
     'hero',
     'hero-dark',
+    'hero-collapsed',
     'gen-agent',
     'blocks-library',
     'blocks-dock',
@@ -496,12 +683,12 @@ void main() {
     'blocks-rules',
     'explore-main',
     'explore-evolution',
-    'explore-compare',
     'channel',
     'channel-dark',
     'gallery',
     'viewer',
     'online',
+    'online-codex',
     'refs-vibe',
     'refs-precise',
     'tools-upscale',
@@ -519,12 +706,11 @@ void main() {
     'tag-expansion',
     'wiki',
     'stats',
-    'theme-stars',
-    'theme-circuit',
-    'theme-abyss',
-    'theme-metro',
-    'theme-score',
-    'theme-moon',
+    'theme-pelagic',
+    'theme-nimbus',
+    'theme-cumulus',
+    'theme-aurora',
+    'theme-strata',
   ];
   for (final locale in ['zh', 'en']) {
     for (final name in names) {
@@ -542,9 +728,9 @@ void main() {
                   !['blocks-library', 'blocks-dock'].contains(name)
             ? const Size(520, 1000)
             : name == 'translation'
-            ? const Size(900, 430)
+            ? const Size(780, 620)
             : name == 'tag-expansion'
-            ? const Size(1000, 820)
+            ? const Size(1440, 920)
             : const Size(1600, 1000);
         addTearDown(t.view.reset);
         try {
@@ -554,6 +740,7 @@ void main() {
           if ([
                 'hero',
                 'hero-dark',
+                'hero-collapsed',
                 'gen-agent',
                 'blocks-dock',
                 'channel',
@@ -562,39 +749,38 @@ void main() {
               ].contains(name) ||
               name.startsWith('theme-')) {
             final theme = switch (name) {
-              'theme-pelagic' || 'theme-abyss' => ChannelTheme.pelagic,
-              'theme-nimbus' || 'theme-score' => ChannelTheme.nimbus,
-              'theme-cumulus' || 'theme-circuit' => ChannelTheme.cumulus,
-              'theme-strata' || 'theme-metro' => ChannelTheme.strata,
-              'theme-aurora' || 'theme-moon' => ChannelTheme.aurora,
+              'theme-pelagic' => ChannelTheme.pelagic,
+              'theme-nimbus' => ChannelTheme.nimbus,
+              'theme-cumulus' => ChannelTheme.cumulus,
+              'theme-strata' => ChannelTheme.strata,
+              'theme-aurora' => ChannelTheme.aurora,
+              'channel-dark' => ChannelTheme.pelagic,
               _ => ChannelTheme.aurora,
             };
             page = name.startsWith('theme-')
                 ? Center(
                     child: SizedBox(
+                      key: const Key('channel-fixture-canvas'),
                       width: 1100,
-                      height: 650,
-                      child: ChannelFixtureCanvas(
-                        settings: ChannelSettings(
-                          mode: ChannelMode.fixed,
-                          fixed: theme,
-                          level: ChannelLevel.strong,
-                          motion: false,
-                          ruler: false,
-                          seed: 7,
+                      height: 660,
+                      child: ClipRect(
+                        child: ChannelBackdrop(
+                          data: ChannelViewData(
+                            settings: ChannelSettings(
+                              mode: ChannelMode.fixed,
+                              fixed: theme,
+                              level: ChannelLevel.strong,
+                              motion: false,
+                              ruler: false,
+                              seed: 7,
+                            ),
+                            camera: ChannelCamera.welcome(
+                              const Size(1100, 660),
+                            ),
+                            now: ReadmeData.now,
+                            welcome: true,
+                          ),
                         ),
-                        images: (key) => key == 'canvas'
-                            ? images.fileImage(switch (theme) {
-                                ChannelTheme.cumulus => 's09.jpg',
-                                ChannelTheme.pelagic => 's13.jpg',
-                                ChannelTheme.strata => 's15.jpg',
-                                ChannelTheme.nimbus => 's16.jpg',
-                                ChannelTheme.aurora => 's17.jpg',
-                                _ => 's09.jpg',
-                              })
-                            : images.channel(key),
-                        focusScale: .82,
-                        focusY: 620,
                       ),
                     ),
                   )
@@ -641,10 +827,64 @@ void main() {
               actions: RecordingViewerActions().actions,
             );
             nav = NavPage.localGallery;
-          } else if (name == 'online') {
+          } else if (name == 'online' || name == 'online-codex') {
             page = OnlineGalleryPage(
-              data: d.online,
-              actions: OnlineActions.none,
+              data: name == 'online-codex' ? d.onlineCodex : d.online,
+              actions: name == 'online-codex'
+                  ? OnlineActions(
+                      codexActions: CodexActions.none,
+                      onSourceChanged: OnlineActions.none.onSourceChanged,
+                      onModeChanged: OnlineActions.none.onModeChanged,
+                      onSearch: OnlineActions.none.onSearch,
+                      onSuggest: OnlineActions.none.onSuggest,
+                      onRecent: OnlineActions.none.onRecent,
+                      onClearRecent: OnlineActions.none.onClearRecent,
+                      onNaiOnlyChanged: OnlineActions.none.onNaiOnlyChanged,
+                      onModelChanged: OnlineActions.none.onModelChanged,
+                      onTimeRangeChanged: OnlineActions.none.onTimeRangeChanged,
+                      onRatingsChanged: OnlineActions.none.onRatingsChanged,
+                      onDateRangeChanged: OnlineActions.none.onDateRangeChanged,
+                      onRankPeriodChanged:
+                          OnlineActions.none.onRankPeriodChanged,
+                      onRankScaleChanged: OnlineActions.none.onRankScaleChanged,
+                      onRankDateChanged: OnlineActions.none.onRankDateChanged,
+                      onCollectionSelected:
+                          OnlineActions.none.onCollectionSelected,
+                      onAuthorSelected: OnlineActions.none.onAuthorSelected,
+                      onCreateCollection: OnlineActions.none.onCreateCollection,
+                      onRenameCollection: OnlineActions.none.onRenameCollection,
+                      onDeleteCollection: OnlineActions.none.onDeleteCollection,
+                      onMoveToCollection: OnlineActions.none.onMoveToCollection,
+                      onUnfavoriteAuthor: OnlineActions.none.onUnfavoriteAuthor,
+                      onReturn: OnlineActions.none.onReturn,
+                      onBlacklistAdd: OnlineActions.none.onBlacklistAdd,
+                      onBlacklistRemove: OnlineActions.none.onBlacklistRemove,
+                      onDanbooruSyncChanged:
+                          OnlineActions.none.onDanbooruSyncChanged,
+                      onCardSizeChanged: OnlineActions.none.onCardSizeChanged,
+                      onSidebarChanged: OnlineActions.none.onSidebarChanged,
+                      onInspectorChanged: OnlineActions.none.onInspectorChanged,
+                      onSelect: OnlineActions.none.onSelect,
+                      onLoadMore: OnlineActions.none.onLoadMore,
+                      onRetryPage: OnlineActions.none.onRetryPage,
+                      onRetry: OnlineActions.none.onRetry,
+                      onJumpToPage: OnlineActions.none.onJumpToPage,
+                      onRefresh: OnlineActions.none.onRefresh,
+                      onScrollOffset: OnlineActions.none.onScrollOffset,
+                      onToggleFavorite: OnlineActions.none.onToggleFavorite,
+                      onFavoriteMany: OnlineActions.none.onFavoriteMany,
+                      onCopyPrompt: OnlineActions.none.onCopyPrompt,
+                      onDownload: OnlineActions.none.onDownload,
+                      onSend: OnlineActions.none.onSend,
+                      onOpenInBrowser: OnlineActions.none.onOpenInBrowser,
+                      onTagTap: OnlineActions.none.onTagTap,
+                      onToggleAuthorFavorite:
+                          OnlineActions.none.onToggleAuthorFavorite,
+                      onOnlyAuthor: OnlineActions.none.onOnlyAuthor,
+                      onLogin: OnlineActions.none.onLogin,
+                      onApiKeyHelp: OnlineActions.none.onApiKeyHelp,
+                    )
+                  : OnlineActions.none,
             );
             nav = NavPage.onlineGallery;
           } else if (name.startsWith('refs-')) {
@@ -682,30 +922,7 @@ void main() {
             page = StatisticsPage(data: d.stats, actions: StatsActions.none);
             nav = NavPage.statistics;
           } else if (name == 'translation') {
-            page = Padding(
-              padding: const EdgeInsets.all(36),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    d.tr('提示词 · 双语阅读', 'Prompt · Bilingual reading'),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  promptEditor(d, const GenEditorTarget.base()),
-                  const SizedBox(height: 20),
-                  Text(
-                    d.tr(
-                      '翻译只改变阅读，生成始终使用英文原文。',
-                      'Reading translations do not change the generation source.',
-                    ),
-                  ),
-                ],
-              ),
-            );
+            page = _TranslationShowcase(d: d);
           } else if (name == 'tools-inpaint') {
             final data =
                 ToolsFixture.editor(
@@ -767,11 +984,22 @@ void main() {
             page = name == 'wiki' ? wikiScene(d) : expansionScene(d);
             nav = name == 'wiki' ? NavPage.tagWiki : null;
           }
+          final darkTheme =
+              name.endsWith('-dark') ||
+              const {
+                'theme-pelagic',
+                'theme-nimbus',
+                'theme-aurora',
+                'theme-strata',
+              }.contains(name);
           final app = shotApp(
             page,
             d,
-            dark: name.endsWith('-dark'),
-            tickers: name == 'agent-card-tags',
+            dark: darkTheme,
+            tickers:
+                name == 'agent-card-tags' ||
+                name == 'tag-expansion' ||
+                name == 'wiki',
             nav: nav,
           );
           Future<void> render() async {
@@ -790,10 +1018,9 @@ void main() {
             }
             if (name == 'settings-agent') await tap(t, 'agent-tab-skills');
             if (name == 'blocks-rules') await tap(t, 'block-rules-advanced');
-            if (name == 'explore-evolution' || name == 'explore-compare') {
+            if (name == 'explore-evolution') {
               await tap(t, 'explore-tab-evolution');
             }
-            if (name == 'explore-compare') await tap(t, 'explore-compare');
             if (name.startsWith('channel')) await tap(t, 'gen-display');
             if (name == 'tools-upscale') await tap(t, 'tools-upscale-advanced');
             await capture(t, locale, name, images);
@@ -806,7 +1033,7 @@ void main() {
           }
         } finally {
           await t.pumpWidget(const SizedBox.shrink());
-          await t.pump();
+          await t.pump(const Duration(milliseconds: 600));
           debugDisableShadows = oldShadows;
         }
       });

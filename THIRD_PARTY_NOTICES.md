@@ -152,7 +152,7 @@ intentional, documented deviations for this app's prompt-block model.
 [Clarkekyyy-X/W.O.F_NAI_Studio_Comic](https://github.com/Clarkekyyy-X/W.O.F_NAI_Studio_Comic)
 is a community derivative fork of
 [z15087716457-stack/W.O.F_NAI_Launcher](https://github.com/z15087716457-stack/W.O.F_NAI_Launcher)
-(MIT License, synchronized through `v2.7.0`), which itself builds upon
+(MIT License, synchronized through `v2.8.0`), which itself builds upon
 [Aaalice233/Aaalice_NAI_Launcher](https://github.com/Aaalice233/Aaalice_NAI_Launcher)
 (MIT License). All original application notices above remain in full effect.
 

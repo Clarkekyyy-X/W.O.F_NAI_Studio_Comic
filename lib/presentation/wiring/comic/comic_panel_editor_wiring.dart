@@ -2366,7 +2366,6 @@ class _ComicPanelEditorWiringState
       child: _ComicPositionBoardHost(
         child: GenEditorColumn(
           showCount: false,
-          collapsible: widget.onCollapseLeft != null,
           bottom: widget.bottom,
         ),
       ),

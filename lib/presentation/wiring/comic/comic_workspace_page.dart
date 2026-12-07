@@ -79,7 +79,7 @@ class _ComicWorkspacePageState extends ConsumerState<ComicWorkspacePage> {
   static const double _minRight = GenLayout.minHistory; // 200
   static const double _maxRight = GenLayout.maxHistory; // 400
   static const double _defaultRight = 248.0;
-  static const double _stripWidth = GenerationPage.strip; // 40
+  static const double _stripWidth = 40.0;
   static const double _minCanvas = GenerationPage.minCanvas; // 360
   static const double _dockWidth = GenerationPage.dockWidth; // 300
   static const int _maxRecentColors = 24;
@@ -2145,7 +2145,7 @@ class _ComicSideStrip extends StatelessWidget {
         ? WindowChromeScope.heightOf(context)
         : 0.0;
     return GenPanelSurface(
-      width: GenerationPage.strip,
+      width: _ComicWorkspacePageState._stripWidth,
       enabled: panelBackdrop,
       border: side == _ComicStripSide.left
           ? Border(right: BorderSide(color: c.line))

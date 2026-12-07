@@ -107,10 +107,6 @@ final settingsValuesProvider = Provider<SettingsValues>((ref) {
     SettingKey.navNumberBadges: shortcuts?.showShortcutBadges ?? true,
     SettingKey.costWarning: privacy.warnHighAnlasCost,
     SettingKey.costThreshold: privacy.highAnlasCostThreshold.toDouble(),
-    SettingKey.intervalLimit: privacy.limitGenerationInterval,
-    SettingKey.intervalSeconds: privacy.generationIntervalSeconds.toDouble(),
-    SettingKey.intervalJitter: privacy.generationIntervalJitterPercent
-        .toDouble(),
     SettingKey.wheelWeight: ref.watch(promptWeightScrollSettingsProvider),
     SettingKey.wheelModifier: ref.watch(
       promptWeightScrollModifierSettingsProvider,
@@ -140,7 +136,6 @@ final settingsValuesProvider = Provider<SettingsValues>((ref) {
         ? null
         : jsonEncode([agent.providerId, agent.modelId]),
     SettingKey.agentNextSuggestion: agent.nextSuggestion,
-    SettingKey.agentSkipPaidConfirmation: agent.skipPaidConfirmation,
     SettingKey.agentCacheWarming: agent.cacheWarming,
     SettingKey.agentEnterToSend: agent.enterToSend,
     SettingKey.agentMaxRequests: agent.maxRequestsPerRun.toDouble(),
@@ -305,18 +300,6 @@ class SettingsValueStore {
         await ref
             .read(shareImageSettingsProvider.notifier)
             .setHighAnlasCostThreshold(n.toInt());
-      case SettingKey.intervalLimit:
-        await ref
-            .read(shareImageSettingsProvider.notifier)
-            .setLimitGenerationInterval(b);
-      case SettingKey.intervalSeconds:
-        await ref
-            .read(shareImageSettingsProvider.notifier)
-            .setGenerationIntervalSeconds(n.toInt());
-      case SettingKey.intervalJitter:
-        await ref
-            .read(shareImageSettingsProvider.notifier)
-            .setGenerationIntervalJitterPercent(n.toInt());
       case SettingKey.wheelWeight:
         await ref.read(promptWeightScrollSettingsProvider.notifier).set(b);
       case SettingKey.wheelModifier:
@@ -373,10 +356,6 @@ class SettingsValueStore {
       case SettingKey.agentNextSuggestion:
         await ref.read(settingsAgentBackendProvider).update({
           'nextSuggestion': b,
-        });
-      case SettingKey.agentSkipPaidConfirmation:
-        await ref.read(settingsAgentBackendProvider).update({
-          'skipPaidConfirmation': b,
         });
       case SettingKey.agentCacheWarming:
         await ref.read(settingsAgentBackendProvider).update({

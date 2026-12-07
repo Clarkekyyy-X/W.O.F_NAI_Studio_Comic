@@ -553,11 +553,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settings_setAsDefaultSuccess => '已设为默认账号';
 
   @override
-  String generation_cooldownRemaining(Object seconds) {
-    return '等待 $seconds 秒';
-  }
-
-  @override
   String get generation_generating => '生成中...';
 
   @override
@@ -3796,10 +3791,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get tips_studio_trick_6 =>
       '在翻译块上按一下鼠标中键，原文和译文来回切换。AI 翻得再好，偶尔也值得偷看一眼原文，确认它没把 cat ears 翻成什么奇怪的东西。';
-
-  @override
-  String get tips_studio_trick_7 =>
-      '设置里的「限制生图频率」可以让两次生图之间强制冷却，再加一点随机抖动，节奏就没那么机械。适合挂着慢慢抽的夜晚，也适合管不住手的自己。';
 
   @override
   String get tips_studio_wolf_1 =>
@@ -11017,11 +11008,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get explore_busy => '生成中';
 
   @override
-  String explore_cooldown(Object seconds) {
-    return '冷却 $seconds 秒';
-  }
-
-  @override
   String get explore_insufficient => 'Anlas 不够';
 
   @override
@@ -11548,9 +11534,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get explore_noTarget => '还没有遗传目标。请在顺序或随机块上开启遗传。';
 
   @override
-  String get explore_firstBatch => '第一批子代';
-
-  @override
   String get explore_createOnly => '只创建';
 
   @override
@@ -11703,9 +11686,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get explore_removedAtoms => '已移除';
 
   @override
-  String get explore_genBatchUnit => '张';
-
-  @override
   String get gen_cancel => '取消';
 
   @override
@@ -11746,6 +11726,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gen_collapse => '收起';
+
+  @override
+  String get gen_releaseToCollapse => '松手折叠';
+
+  @override
+  String gen_switchModelTip(String model) {
+    return '切换模型（$model）';
+  }
 
   @override
   String get gen_copied => '已复制';
@@ -12239,17 +12227,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gen_countTip => '一次请求出几张（1–4）';
 
   @override
-  String get gen_repeat => '重复';
-
-  @override
-  String get gen_repeatTip => '连续发几次请求';
-
-  @override
-  String gen_repeatTotal(Object times, Object total) {
-    return '重复 $times 次，共 $total 张 · 按住左右拖动调节';
-  }
-
-  @override
   String get gen_steps => '步数';
 
   @override
@@ -12311,11 +12288,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gen_stop => '停止生成';
-
-  @override
-  String gen_cooldown(Object seconds) {
-    return '冷却中 $seconds 秒';
-  }
 
   @override
   String get gen_officialEstimate => '官网预估';
@@ -14299,14 +14271,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String set_tileInterval(Object s, Object p) {
-    return '生成间隔 $s 秒 ± $p%';
-  }
-
-  @override
-  String get set_tileIntervalOff => '不限制生成间隔';
-
-  @override
   String get set_recent => '最近修改';
 
   @override
@@ -14842,7 +14806,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get set_scEmpty => '没有匹配的快捷键';
 
   @override
-  String get set_gnDesc => '控制 Anlas 消耗和请求节奏，以及写提示词时的输入辅助。';
+  String get set_gnDesc => '控制 Anlas 消耗，设置提示词输入辅助。';
 
   @override
   String get set_gnCost => '额度保护';
@@ -14878,27 +14842,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get set_gnFree => '免费';
-
-  @override
-  String get set_gnPace => '请求节奏';
-
-  @override
-  String get set_gnPaceSub => '连续生成时每次请求之间等一会儿，减轻服务器压力，也让队列更像手动操作。';
-
-  @override
-  String get set_gnLimit => '限制生成间隔';
-
-  @override
-  String get set_gnInterval => '间隔';
-
-  @override
-  String get set_gnJitter => '随机浮动';
-
-  @override
-  String get set_gnJitterSub => '在间隔上下随机增减';
-
-  @override
-  String get set_gnTimeline => '按当前设置，连续 10 次请求大约这样分布';
 
   @override
   String get set_gnInput => '提示词输入';
@@ -16456,7 +16399,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get set_bkScopeProtect => '隐私与生成保护';
 
   @override
-  String get set_bkScopeProtectSub => '元数据、确认、高消耗提醒、请求节奏';
+  String get set_bkScopeProtectSub => '元数据、确认、高消耗提醒';
 
   @override
   String get set_bkScopeShortcuts => '快捷键';
@@ -16623,9 +16566,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get set_off => '关';
-
-  @override
-  String get set_unitSeconds => '秒';
 
   @override
   String get set_unsavedAgent => 'Agent 指令有未保存的修改';
@@ -17064,14 +17004,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ag_modeBypass => '完全权限';
 
   @override
-  String get ag_modeBypassHint => '所有操作直接执行；免费免确认，付费按 Agent 设置确认';
+  String get ag_modeBypassHint => '本地文件、命令与工具直接执行；生图与云端图像操作仍需每次手动确认';
 
   @override
   String get ag_bypassConfirmTitle => '切换到完全权限？';
 
   @override
   String get ag_bypassConfirmBody =>
-      'Agent 将不再询问，直接修改文件、运行命令、调用未知工具，也能操作工作区以外的文件。免费生成自动执行；付费操作默认确认，可在 Agent 设置中关闭确认。只在你信任当前任务时使用。';
+      'Agent 将不再询问，直接修改文件、运行命令、调用未知工具，也能操作工作区以外的文件。所有生图与云端图像操作仍需每次手动点击确认。只在你信任当前任务时使用。';
 
   @override
   String get ag_bypassConfirmOk => '切换';
@@ -18753,11 +18693,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gen_translateAdjustRunFailed => '调整已中止或失败，重试前请重新读取当前块。';
 
   @override
-  String gen_repeatDragTotal(int times, int total) {
-    return '$times 次 · 共 $total 张';
-  }
-
-  @override
   String get set_cvGroupBatches => '批量结果按批次分组';
 
   @override
@@ -18865,9 +18800,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gen_menuNew => '新';
 
   @override
-  String get gen_repeatDragHint => '按住数字左右拖动调节 · 双击直接输入';
-
-  @override
   String get gen_groupBatchesOn => '按批次分组 · 点击改为逐张显示';
 
   @override
@@ -18931,13 +18863,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get set_agNextSuggestion => '下一句建议';
-
-  @override
-  String get set_agSkipPaidConfirmation => '付费也无需确认';
-
-  @override
-  String get set_agSkipPaidConfirmationSub =>
-      '仅完全权限生效。免费操作自动执行；开启后，消耗 Anlas 的生成和图像操作也无需确认。';
 
   @override
   String get set_agNextSuggestionSub =>
@@ -20609,11 +20534,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settings_setAsDefaultSuccess => '已設為預設帳號';
-
-  @override
-  String generation_cooldownRemaining(Object seconds) {
-    return '等待 $seconds 秒';
-  }
 
   @override
   String get generation_generating => '生成中...';
@@ -23854,10 +23774,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String get tips_studio_trick_6 =>
       '在翻譯塊上按一下滑鼠中鍵，原文和譯文來回切換。AI 翻得再好，偶爾也值得偷看一眼原文，確認它沒把 cat ears 翻成什麼奇怪的東西。';
-
-  @override
-  String get tips_studio_trick_7 =>
-      '設定裡的「限制生圖頻率」可以讓兩次生圖之間強制冷卻，再加一點隨機抖動，節奏就沒那麼機械。適合掛著慢慢抽的夜晚，也適合管不住手的自己。';
 
   @override
   String get tips_studio_wolf_1 =>
@@ -31075,11 +30991,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get explore_busy => '生成中';
 
   @override
-  String explore_cooldown(Object seconds) {
-    return '冷卻 $seconds 秒';
-  }
-
-  @override
   String get explore_insufficient => 'Anlas 不夠';
 
   @override
@@ -31606,9 +31517,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get explore_noTarget => '還沒有遺傳目標。請在順序或隨機塊上開啟遺傳。';
 
   @override
-  String get explore_firstBatch => '第一批子代';
-
-  @override
   String get explore_createOnly => '只建立';
 
   @override
@@ -31761,9 +31669,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get explore_removedAtoms => '已移除';
 
   @override
-  String get explore_genBatchUnit => '張';
-
-  @override
   String get gen_cancel => '取消';
 
   @override
@@ -31804,6 +31709,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get gen_collapse => '收起';
+
+  @override
+  String get gen_releaseToCollapse => '鬆手摺疊';
+
+  @override
+  String gen_switchModelTip(String model) {
+    return '切換模型（$model）';
+  }
 
   @override
   String get gen_copied => '已複製';
@@ -32297,17 +32210,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get gen_countTip => '一次請求出幾張（1–4）';
 
   @override
-  String get gen_repeat => '重複';
-
-  @override
-  String get gen_repeatTip => '連續發幾次請求';
-
-  @override
-  String gen_repeatTotal(Object times, Object total) {
-    return '重複 $times 次，共 $total 張 · 按住左右拖動調節';
-  }
-
-  @override
   String get gen_steps => '步數';
 
   @override
@@ -32369,11 +32271,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get gen_stop => '停止生成';
-
-  @override
-  String gen_cooldown(Object seconds) {
-    return '冷卻中 $seconds 秒';
-  }
 
   @override
   String get gen_officialEstimate => '官網預估';
@@ -34357,14 +34254,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String set_tileInterval(Object s, Object p) {
-    return '生成間隔 $s 秒 ± $p%';
-  }
-
-  @override
-  String get set_tileIntervalOff => '不限制生成間隔';
-
-  @override
   String get set_recent => '最近修改';
 
   @override
@@ -34900,7 +34789,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get set_scEmpty => '沒有匹配的快速鍵';
 
   @override
-  String get set_gnDesc => '控制 Anlas 消耗和請求節奏，以及寫提示詞時的輸入輔助。';
+  String get set_gnDesc => '控制 Anlas 消耗，設定提示詞輸入輔助。';
 
   @override
   String get set_gnCost => '額度保護';
@@ -34936,27 +34825,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get set_gnFree => '免費';
-
-  @override
-  String get set_gnPace => '請求節奏';
-
-  @override
-  String get set_gnPaceSub => '連續生成時每次請求之間等一會兒，減輕伺服器壓力，也讓佇列更像手動操作。';
-
-  @override
-  String get set_gnLimit => '限制生成間隔';
-
-  @override
-  String get set_gnInterval => '間隔';
-
-  @override
-  String get set_gnJitter => '隨機浮動';
-
-  @override
-  String get set_gnJitterSub => '在間隔上下隨機增減';
-
-  @override
-  String get set_gnTimeline => '按當前設定，連續 10 次請求大約這樣分佈';
 
   @override
   String get set_gnInput => '提示詞輸入';
@@ -36514,7 +36382,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get set_bkScopeProtect => '隱私與生成保護';
 
   @override
-  String get set_bkScopeProtectSub => '後設資料、確認、高消耗提醒、請求節奏';
+  String get set_bkScopeProtectSub => '後設資料、確認、高消耗提醒';
 
   @override
   String get set_bkScopeShortcuts => '快速鍵';
@@ -36681,9 +36549,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get set_off => '關';
-
-  @override
-  String get set_unitSeconds => '秒';
 
   @override
   String get set_unsavedAgent => 'Agent 指令有未儲存的修改';
@@ -37122,14 +36987,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get ag_modeBypass => '完全權限';
 
   @override
-  String get ag_modeBypassHint => '所有操作直接執行；免費免確認，付費按 Agent 設定確認';
+  String get ag_modeBypassHint => '本地檔案、命令與工具直接執行；生圖與雲端影像操作仍需每次手動確認';
 
   @override
   String get ag_bypassConfirmTitle => '切換到完全權限？';
 
   @override
   String get ag_bypassConfirmBody =>
-      'Agent 將不再詢問，直接修改檔案、執行命令、呼叫未知工具，也能操作工作區以外的檔案。免費生成自動執行；付費操作預設確認，可在 Agent 設定中關閉確認。只在你信任當前任務時使用。';
+      'Agent 將不再詢問，直接修改檔案、執行命令、呼叫未知工具，也能操作工作區以外的檔案。所有生圖與雲端影像操作仍需每次手動點選確認。只在你信任當前任務時使用。';
 
   @override
   String get ag_bypassConfirmOk => '切換';
@@ -38811,11 +38676,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get gen_translateAdjustRunFailed => '調整已中止或失敗，重試前請重新讀取當前塊。';
 
   @override
-  String gen_repeatDragTotal(int times, int total) {
-    return '$times 次 · 共 $total 張';
-  }
-
-  @override
   String get set_cvGroupBatches => '批次結果按批次分組';
 
   @override
@@ -38923,9 +38783,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get gen_menuNew => '新';
 
   @override
-  String get gen_repeatDragHint => '按住數字左右拖動調節 · 雙擊直接輸入';
-
-  @override
   String get gen_groupBatchesOn => '按批次分組 · 點選改為逐張顯示';
 
   @override
@@ -38989,13 +38846,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get set_agNextSuggestion => '下一句建議';
-
-  @override
-  String get set_agSkipPaidConfirmation => '付費也無需確認';
-
-  @override
-  String get set_agSkipPaidConfirmationSub =>
-      '僅完全權限生效。免費操作自動執行；開啟後，消耗 Anlas 的生成和影像操作也無需確認。';
 
   @override
   String get set_agNextSuggestionSub =>

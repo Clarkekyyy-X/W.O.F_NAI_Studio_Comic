@@ -46,12 +46,10 @@ import 'subscription_provider.dart';
 import 'uc_preset_provider.dart';
 
 import 'generation/generation_models.dart';
-import 'generation/generation_cooldown_provider.dart';
 import 'generation/generation_params_notifier.dart';
 import 'generation/generation_settings_notifiers.dart';
 
 export 'generation/generation_models.dart';
-export 'generation/generation_cooldown_provider.dart';
 export 'generation/generation_params_notifier.dart';
 export 'generation/generation_auxiliary_notifiers.dart';
 export 'generation/generation_settings_notifiers.dart';
@@ -141,7 +139,6 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
   static const List<int> _retryDelays = [1000, 2000, 4000];
   static const int _randomSeedExclusiveUpperBound = 4294967295;
 
-  DateTime? _concurrencyDeadline;
   Timer? _retryTimer;
   Completer<void>? _retryWait;
   bool _isCancelled = false;
@@ -174,7 +171,6 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
     _activeLocalEnhance = null;
     _pendingLocalEnhanceImages = [];
     _isCancelled = false;
-    _concurrencyDeadline = null;
     _lastRequest = null;
     _activeGenerationRunId = ++_generationRunCounter;
     _streamPreviewsForSnapshots.clear();
@@ -860,13 +856,6 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
       return null;
     }
 
-    final canStart = ref
-        .read(generationCooldownProvider.notifier)
-        .tryStartGeneration();
-    if (!canStart) {
-      return null;
-    }
-
     final generationRunId = _startGenerationRun();
 
     // 不清空 currentImages：探索生成不该打断主 UI 当前图的展示；
@@ -959,13 +948,6 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
       return;
     }
 
-    final canStart = ref
-        .read(generationCooldownProvider.notifier)
-        .tryStartGeneration();
-    if (!canStart) {
-      return;
-    }
-
     final generationRunId = _startGenerationRun();
     final original = variationOriginal?.copyWith(
       generationRunId: generationRunId,
@@ -1031,12 +1013,15 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
       return rolled;
     }
 
-    // 在参数准备/网络请求的首次 await 前发布完整占位信息。
-    // nSamples 是请求次数，batchSize 是每次请求的图片数。
-    final batchCount = effectiveParams.nSamples;
+    // 严格单次人工点击 = 单次请求，不再执行客户端重复请求循环。
+    const batchCount = 1;
     final configuredBatchSize =
         imagesPerRequestOverride ?? ref.read(imagesPerRequestProvider) ?? 1;
-    final batchSize = configuredBatchSize.clamp(1, 4).toInt();
+    final maxBatchSize = AnlasCalculator.maxImagesPerRequest(
+      effectiveParams.width,
+      effectiveParams.height,
+    );
+    final batchSize = configuredBatchSize.clamp(1, maxBatchSize).toInt();
     final totalImages = batchCount * batchSize;
     _lastRequest = GenerationRetryRequest(
       params: effectiveParams,
@@ -1100,7 +1085,9 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
 
     // 如果只生成 1 张，直接生成；随机种子在进入请求前实体化，便于失败快照保留真实 seed。
     if (batchCount == 1 && batchSize == 1) {
-      final materializedParams = _materializeRandomSeed(preparedParams);
+      final materializedParams = _materializeRandomSeed(
+        preparedParams.copyWith(nSamples: 1),
+      );
       _lastRequest = _lastRequest!.withParams(materializedParams);
       await _emitBatchEvent(
         onBatchEvent,
@@ -1926,9 +1913,6 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
     return results;
   }
 
-  static const _concurrencyRetryInterval = Duration(seconds: 3);
-  static const _concurrencyRetryBudget = Duration(seconds: 90);
-
   Future<bool> _waitBeforeRetry(Duration delay, int runId) async {
     if (_shouldAbortGenerationRun(runId)) return false;
     final wait = Completer<void>();
@@ -2161,14 +2145,10 @@ class ImageGenerationNotifier extends _$ImageGenerationNotifier {
           continue;
         }
 
+        // 遇 429 并发占用或限流直接向用户报错，不再后台自动循环死磕重试。
         final Duration delay;
         if (failure.statusCode == 429) {
-          final now = DateTime.now();
-          final deadline = _concurrencyDeadline ??= now.add(
-            _concurrencyRetryBudget,
-          );
-          delay = failure.retryAfter ?? _concurrencyRetryInterval;
-          if (!now.add(delay).isBefore(deadline)) throw failure;
+          throw failure;
         } else if (failure.isTransient && retry < _retryDelays.length) {
           delay = Duration(milliseconds: _retryDelays[retry++]);
         } else {

@@ -293,12 +293,6 @@
   "settings_avatarUpdated": "头像已更新",
   "settings_avatarRemoved": "头像已移除",
   "settings_setAsDefaultSuccess": "已设为默认账号",
-  "generation_cooldownRemaining": "等待 {seconds} 秒",
-  "@generation_cooldownRemaining": {
-    "placeholders": {
-      "seconds": {}
-    }
-  },
   "generation_generating": "生成中...",
   "generation_cancelGeneration": "取消生成",
   "generation_stopGeneration": "停止生成",
@@ -2213,10 +2207,6 @@
   "tips_studio_trick_6": "在翻译块上按一下鼠标中键，原文和译文来回切换。AI 翻得再好，偶尔也值得偷看一眼原文，确认它没把 cat ears 翻成什么奇怪的东西。",
   "@tips_studio_trick_6": {
     "description": "promptTranslation_guideMiddleText."
-  },
-  "tips_studio_trick_7": "设置里的「限制生图频率」可以让两次生图之间强制冷却，再加一点随机抖动，节奏就没那么机械。适合挂着慢慢抽的夜晚，也适合管不住手的自己。",
-  "@tips_studio_trick_7": {
-    "description": "settings_limitGenerationIntervalTitle / settings_setGenerationIntervalJitterTitle."
   },
   "tips_studio_wolf_1": "这里是狼窝。你生成的图会被我叼回来，整整齐齐摆在本地画廊里——说真的，我的收纳能力比画技可靠得多。",
   "tips_studio_wolf_2": "我们狼在夜里视力最好。所以如果你凌晨三点还在这里，我什么都不会说，只会默默陪你再抽一张。",
@@ -6413,12 +6403,6 @@
   },
   "explore_stopGenerating": "停止生成",
   "explore_busy": "生成中",
-  "explore_cooldown": "冷却 {seconds} 秒",
-  "@explore_cooldown": {
-    "placeholders": {
-      "seconds": {}
-    }
-  },
   "explore_insufficient": "Anlas 不够",
   "explore_count": "{count} 张",
   "@explore_count": {
@@ -6785,7 +6769,6 @@
   "explore_targetBefore": "遗传目标：",
   "explore_targetAfter": "合并抽取结果，组成父本串",
   "explore_noTarget": "还没有遗传目标。请在顺序或随机块上开启遗传。",
-  "explore_firstBatch": "第一批子代",
   "explore_createOnly": "只创建",
   "explore_joinOnly": "只加入",
   "explore_createGenerate": "创建并生成 {count} 张",
@@ -6883,7 +6866,6 @@
     }
   },
   "explore_removedAtoms": "已移除",
-  "explore_genBatchUnit": "张",
   "gen_cancel": "取消",
   "gen_close": "关闭",
   "gen_done": "完成",
@@ -6898,6 +6880,15 @@
   "gen_removeConfirm": "移除",
   "gen_expand": "展开",
   "gen_collapse": "收起",
+  "gen_releaseToCollapse": "松手折叠",
+  "gen_switchModelTip": "切换模型（{model}）",
+  "@gen_switchModelTip": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "gen_copied": "已复制",
   "gen_random": "随机",
   "gen_auto": "自动",
@@ -7122,15 +7113,6 @@
   "gen_swapSize": "交换宽高",
   "gen_count": "张数",
   "gen_countTip": "一次请求出几张（1–4）",
-  "gen_repeat": "重复",
-  "gen_repeatTip": "连续发几次请求",
-  "gen_repeatTotal": "重复 {times} 次，共 {total} 张 · 按住左右拖动调节",
-  "@gen_repeatTotal": {
-    "placeholders": {
-      "times": {},
-      "total": {}
-    }
-  },
   "gen_steps": "步数",
   "gen_guidance": "引导",
   "gen_guidanceTip": "越高越贴提示词，太高会发硬（默认 5）",
@@ -7152,12 +7134,6 @@
   "gen_paramsOpen": "展开全部参数",
   "gen_paramsClose": "收起参数",
   "gen_stop": "停止生成",
-  "gen_cooldown": "冷却中 {seconds} 秒",
-  "@gen_cooldown": {
-    "placeholders": {
-      "seconds": {}
-    }
-  },
   "gen_officialEstimate": "官网预估",
   "gen_officialEstimateTip": "费用按 NovelAI 官网规则估算，实际扣费以中转站为准。",
   "gen_insufficient": "Anlas 不够",
@@ -8166,14 +8142,6 @@
       "all": {}
     }
   },
-  "set_tileInterval": "生成间隔 {s} 秒 ± {p}%",
-  "@set_tileInterval": {
-    "placeholders": {
-      "s": {},
-      "p": {}
-    }
-  },
-  "set_tileIntervalOff": "不限制生成间隔",
   "set_recent": "最近修改",
   "set_recentSub": "自动保存 · 可撤销",
   "set_recentEmpty": "还没有修改",
@@ -8445,7 +8413,7 @@
     }
   },
   "set_scEmpty": "没有匹配的快捷键",
-  "set_gnDesc": "控制 Anlas 消耗和请求节奏，以及写提示词时的输入辅助。",
+  "set_gnDesc": "控制 Anlas 消耗，设置提示词输入辅助。",
   "set_gnCost": "额度保护",
   "set_gnCostSub": "单次请求的消耗超过阈值时，先弹出确认再发送。",
   "set_gnWarn": "高消耗提醒",
@@ -8464,13 +8432,6 @@
   "set_gnWillWarn": "会提醒",
   "set_gnNoWarn": "不会提醒",
   "set_gnFree": "免费",
-  "set_gnPace": "请求节奏",
-  "set_gnPaceSub": "连续生成时每次请求之间等一会儿，减轻服务器压力，也让队列更像手动操作。",
-  "set_gnLimit": "限制生成间隔",
-  "set_gnInterval": "间隔",
-  "set_gnJitter": "随机浮动",
-  "set_gnJitterSub": "在间隔上下随机增减",
-  "set_gnTimeline": "按当前设置，连续 10 次请求大约这样分布",
   "set_gnInput": "提示词输入",
   "set_gnWheel": "滚轮调整权重",
   "set_gnWheelSub": "光标放在标签上滚动滚轮，直接加减权重",
@@ -9258,7 +9219,7 @@
   "set_bkScopeInput": "输入与补全",
   "set_bkScopeInputSub": "滚轮权重、标签扩展、自动补全",
   "set_bkScopeProtect": "隐私与生成保护",
-  "set_bkScopeProtectSub": "元数据、确认、高消耗提醒、请求节奏",
+  "set_bkScopeProtectSub": "元数据、确认、高消耗提醒",
   "set_bkScopeShortcuts": "快捷键",
   "set_bkScopeShortcutsSub": "全部 {n} 个动作",
   "@set_bkScopeShortcutsSub": {
@@ -9349,7 +9310,6 @@
   "set_listSep": "、",
   "set_on": "开",
   "set_off": "关",
-  "set_unitSeconds": "秒",
   "set_unsavedAgent": "Agent 指令有未保存的修改",
   "set_accUnread": "未读取",
   "set_accBalanceUnread": "余额未读取",
@@ -9557,9 +9517,9 @@
   "ag_quickEdit": "编辑快捷信息",
   "ag_quickSends": "点击直接发送",
   "ag_modeBypass": "完全权限",
-  "ag_modeBypassHint": "所有操作直接执行；免费免确认，付费按 Agent 设置确认",
+  "ag_modeBypassHint": "本地文件、命令与工具直接执行；生图与云端图像操作仍需每次手动确认",
   "ag_bypassConfirmTitle": "切换到完全权限？",
-  "ag_bypassConfirmBody": "Agent 将不再询问，直接修改文件、运行命令、调用未知工具，也能操作工作区以外的文件。免费生成自动执行；付费操作默认确认，可在 Agent 设置中关闭确认。只在你信任当前任务时使用。",
+  "ag_bypassConfirmBody": "Agent 将不再询问，直接修改文件、运行命令、调用未知工具，也能操作工作区以外的文件。所有生图与云端图像操作仍需每次手动点击确认。只在你信任当前任务时使用。",
   "ag_bypassConfirmOk": "切换",
   "ag_bypassConfirmSilence": "不再提醒",
   "ag_menuDeleteChat": "删除对话",
@@ -10713,17 +10673,6 @@
   "gen_translateAdjustHint": "接着说要怎么调整…",
   "gen_translateAdjustStartFailed": "无法启动翻译调整，请检查模型与 Agent 运行时。",
   "gen_translateAdjustRunFailed": "调整已中止或失败，重试前请重新读取当前块。",
-  "gen_repeatDragTotal": "{times} 次 · 共 {total} 张",
-  "@gen_repeatDragTotal": {
-    "placeholders": {
-      "times": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "set_cvGroupBatches": "批量结果按批次分组",
   "set_cvGroupBatchesSub": "关闭后逐张显示，点历史缩略图可直接定位单张图片。适用于简洁查看器和无限画布。",
   "gen_groupBatches": "分组",
@@ -10755,7 +10704,6 @@
   "blocks_tempSaveConfirm": "保存并转正",
   "blocks_tempShowOriginal": "在块库中查看原块",
   "gen_menuNew": "新",
-  "gen_repeatDragHint": "按住数字左右拖动调节 · 双击直接输入",
   "gen_groupBatchesOn": "按批次分组 · 点击改为逐张显示",
   "gen_groupBatchesOff": "逐张显示 · 点击按批次分组",
   "blocks_presetCustom": "自定义",
@@ -10832,8 +10780,6 @@
   "ag_commandCompactArgs": "[说明]",
   "ag_commandRenameArgs": "<名称>",
   "set_agNextSuggestion": "下一句建议",
-  "set_agSkipPaidConfirmation": "付费也无需确认",
-  "set_agSkipPaidConfirmationSub": "仅完全权限生效。免费操作自动执行；开启后，消耗 Anlas 的生成和图像操作也无需确认。",
   "set_agNextSuggestionSub": "使用当前对话模型预测你的下一句消息，会额外消耗 token；按 Tab 采纳。",
   "set_agCacheWarming": "提示缓存保温",
   "set_agCacheWarmingSub": "通过轻量请求延长提示缓存，减少后续请求重新计算上下文的开销；是否命中缓存以服务商为准。",

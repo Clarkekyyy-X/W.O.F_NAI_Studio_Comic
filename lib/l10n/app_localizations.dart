@@ -1128,12 +1128,6 @@ abstract class AppLocalizations {
   /// **'Set as default account'**
   String get settings_setAsDefaultSuccess;
 
-  /// No description provided for @generation_cooldownRemaining.
-  ///
-  /// In en, this message translates to:
-  /// **'Wait {seconds}s'**
-  String generation_cooldownRemaining(Object seconds);
-
   /// No description provided for @generation_generating.
   ///
   /// In en, this message translates to:
@@ -6940,12 +6934,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Middle-click a translation block to flip between the original and the translation. However good the AI is, peek at the original now and then to make sure \"cat ears\" didn\'t become something strange.'**
   String get tips_studio_trick_6;
-
-  /// settings_limitGenerationIntervalTitle / settings_setGenerationIntervalJitterTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Limit generation frequency in Settings forces a cooldown between runs, and a little random jitter keeps the rhythm from feeling mechanical. Good for slow late-night sessions — and for anyone whose finger won\'t leave the button.'**
-  String get tips_studio_trick_7;
 
   /// No description provided for @tips_studio_wolf_1.
   ///
@@ -19940,12 +19928,6 @@ abstract class AppLocalizations {
   /// **'Generating'**
   String get explore_busy;
 
-  /// No description provided for @explore_cooldown.
-  ///
-  /// In en, this message translates to:
-  /// **'Cooldown {seconds} s'**
-  String explore_cooldown(Object seconds);
-
   /// No description provided for @explore_insufficient.
   ///
   /// In en, this message translates to:
@@ -20820,12 +20802,6 @@ abstract class AppLocalizations {
   /// **'No genetic targets yet. Enable genetics on a sequential or random block.'**
   String get explore_noTarget;
 
-  /// No description provided for @explore_firstBatch.
-  ///
-  /// In en, this message translates to:
-  /// **'First batch'**
-  String get explore_firstBatch;
-
   /// No description provided for @explore_createOnly.
   ///
   /// In en, this message translates to:
@@ -21090,12 +21066,6 @@ abstract class AppLocalizations {
   /// **'Removed'**
   String get explore_removedAtoms;
 
-  /// No description provided for @explore_genBatchUnit.
-  ///
-  /// In en, this message translates to:
-  /// **'images'**
-  String get explore_genBatchUnit;
-
   /// No description provided for @gen_cancel.
   ///
   /// In en, this message translates to:
@@ -21179,6 +21149,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Collapse'**
   String get gen_collapse;
+
+  /// No description provided for @gen_releaseToCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Release to collapse'**
+  String get gen_releaseToCollapse;
+
+  /// No description provided for @gen_switchModelTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch model ({model})'**
+  String gen_switchModelTip(String model);
 
   /// No description provided for @gen_copied.
   ///
@@ -22104,24 +22086,6 @@ abstract class AppLocalizations {
   /// **'Images per request (1–4)'**
   String get gen_countTip;
 
-  /// No description provided for @gen_repeat.
-  ///
-  /// In en, this message translates to:
-  /// **'Repeat'**
-  String get gen_repeat;
-
-  /// No description provided for @gen_repeatTip.
-  ///
-  /// In en, this message translates to:
-  /// **'How many requests to send in a row'**
-  String get gen_repeatTip;
-
-  /// No description provided for @gen_repeatTotal.
-  ///
-  /// In en, this message translates to:
-  /// **'{times} requests, {total} images · Hold and drag horizontally to adjust'**
-  String gen_repeatTotal(Object times, Object total);
-
   /// No description provided for @gen_steps.
   ///
   /// In en, this message translates to:
@@ -22247,12 +22211,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop'**
   String get gen_stop;
-
-  /// No description provided for @gen_cooldown.
-  ///
-  /// In en, this message translates to:
-  /// **'Cooling down {seconds}s'**
-  String gen_cooldown(Object seconds);
 
   /// No description provided for @gen_officialEstimate.
   ///
@@ -25914,18 +25872,6 @@ abstract class AppLocalizations {
   /// **'{on} of {all} on'**
   String set_tileProtectOn(Object on, Object all);
 
-  /// No description provided for @set_tileInterval.
-  ///
-  /// In en, this message translates to:
-  /// **'Interval {s}s ± {p}%'**
-  String set_tileInterval(Object s, Object p);
-
-  /// No description provided for @set_tileIntervalOff.
-  ///
-  /// In en, this message translates to:
-  /// **'No request interval'**
-  String get set_tileIntervalOff;
-
   /// No description provided for @set_recent.
   ///
   /// In en, this message translates to:
@@ -26919,7 +26865,7 @@ abstract class AppLocalizations {
   /// No description provided for @set_gnDesc.
   ///
   /// In en, this message translates to:
-  /// **'Control Anlas spending, request pacing and prompt input helpers.'**
+  /// **'Control Anlas spending and prompt input helpers.'**
   String get set_gnDesc;
 
   /// No description provided for @set_gnCost.
@@ -26981,48 +26927,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Free'**
   String get set_gnFree;
-
-  /// No description provided for @set_gnPace.
-  ///
-  /// In en, this message translates to:
-  /// **'Request pacing'**
-  String get set_gnPace;
-
-  /// No description provided for @set_gnPaceSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Wait between consecutive requests to ease server load.'**
-  String get set_gnPaceSub;
-
-  /// No description provided for @set_gnLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'Limit request interval'**
-  String get set_gnLimit;
-
-  /// No description provided for @set_gnInterval.
-  ///
-  /// In en, this message translates to:
-  /// **'Interval'**
-  String get set_gnInterval;
-
-  /// No description provided for @set_gnJitter.
-  ///
-  /// In en, this message translates to:
-  /// **'Random jitter'**
-  String get set_gnJitter;
-
-  /// No description provided for @set_gnJitterSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Randomly vary the interval'**
-  String get set_gnJitterSub;
-
-  /// No description provided for @set_gnTimeline.
-  ///
-  /// In en, this message translates to:
-  /// **'With these settings, 10 requests are spaced like this'**
-  String get set_gnTimeline;
 
   /// No description provided for @set_gnInput.
   ///
@@ -29901,7 +29805,7 @@ abstract class AppLocalizations {
   /// No description provided for @set_bkScopeProtectSub.
   ///
   /// In en, this message translates to:
-  /// **'Metadata, confirmations, cost warning, pacing'**
+  /// **'Metadata, confirmations and cost warnings'**
   String get set_bkScopeProtectSub;
 
   /// No description provided for @set_bkScopeShortcuts.
@@ -30203,12 +30107,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off'**
   String get set_off;
-
-  /// No description provided for @set_unitSeconds.
-  ///
-  /// In en, this message translates to:
-  /// **'s'**
-  String get set_unitSeconds;
 
   /// No description provided for @set_unsavedAgent.
   ///
@@ -31029,7 +30927,7 @@ abstract class AppLocalizations {
   /// No description provided for @ag_modeBypassHint.
   ///
   /// In en, this message translates to:
-  /// **'Runs actions directly; free actions skip confirmation, paid actions follow Agent settings'**
+  /// **'Local tools and commands run directly; generation and cloud image actions always ask'**
   String get ag_modeBypassHint;
 
   /// No description provided for @ag_bypassConfirmTitle.
@@ -31041,7 +30939,7 @@ abstract class AppLocalizations {
   /// No description provided for @ag_bypassConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'The Agent will stop asking: it edits files, runs commands, calls unknown tools and can touch files outside the workspace. Free generation runs automatically. Paid actions require confirmation by default; you can disable it in Agent settings. Use it only for tasks you trust.'**
+  /// **'The Agent will stop asking: it edits files, runs commands, calls unknown tools and can touch files outside the workspace. All generation and cloud image actions still require manual confirmation every time. Use it only for tasks you trust.'**
   String get ag_bypassConfirmBody;
 
   /// No description provided for @ag_bypassConfirmOk.
@@ -34044,12 +33942,6 @@ abstract class AppLocalizations {
   /// **'Adjustment stopped or failed. Read current blocks before retrying.'**
   String get gen_translateAdjustRunFailed;
 
-  /// No description provided for @gen_repeatDragTotal.
-  ///
-  /// In en, this message translates to:
-  /// **'{times} requests · {total} images'**
-  String gen_repeatDragTotal(int times, int total);
-
   /// No description provided for @set_cvGroupBatches.
   ///
   /// In en, this message translates to:
@@ -34236,12 +34128,6 @@ abstract class AppLocalizations {
   /// **'New'**
   String get gen_menuNew;
 
-  /// No description provided for @gen_repeatDragHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Drag the number left/right · double-click to type'**
-  String get gen_repeatDragHint;
-
   /// No description provided for @gen_groupBatchesOn.
   ///
   /// In en, this message translates to:
@@ -34367,18 +34253,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next-message suggestions'**
   String get set_agNextSuggestion;
-
-  /// No description provided for @set_agSkipPaidConfirmation.
-  ///
-  /// In en, this message translates to:
-  /// **'Skip paid-action confirmation'**
-  String get set_agSkipPaidConfirmation;
-
-  /// No description provided for @set_agSkipPaidConfirmationSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Full access only. Free actions run automatically; enable this to also run generation and image actions that spend Anlas without confirmation.'**
-  String get set_agSkipPaidConfirmationSub;
 
   /// No description provided for @set_agNextSuggestionSub.
   ///

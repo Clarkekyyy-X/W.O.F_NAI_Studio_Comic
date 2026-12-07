@@ -61,9 +61,6 @@ String settingTitle(BuildContext context, SettingKey k) {
     SettingKey.navNumberBadges => l.set_scBadges,
     SettingKey.costWarning => l.set_gnWarn,
     SettingKey.costThreshold => l.set_gnThreshold,
-    SettingKey.intervalLimit => l.set_gnLimit,
-    SettingKey.intervalSeconds => l.set_gnInterval,
-    SettingKey.intervalJitter => l.set_gnJitter,
     SettingKey.wheelWeight => l.set_gnWheel,
     SettingKey.wheelModifier => l.set_gnWheel,
     SettingKey.relatedTags => l.set_gnRelated,
@@ -79,7 +76,6 @@ String settingTitle(BuildContext context, SettingKey k) {
     SettingKey.agentEnterToSend => l.set_agEnter,
     SettingKey.agentMaxRequests => l.set_agMax,
     SettingKey.agentNextSuggestion => l.set_agNextSuggestion,
-    SettingKey.agentSkipPaidConfirmation => l.set_agSkipPaidConfirmation,
     SettingKey.agentCacheWarming => l.set_agCacheWarming,
     SettingKey.ragEnabled => l.set_pageRag,
     SettingKey.ragDevice => l.set_rgDevice,
@@ -134,9 +130,6 @@ String settingSection(BuildContext context, SettingKey k) {
     SettingKey.shortcutsInMenus ||
     SettingKey.navNumberBadges => l.set_scDisplay,
     SettingKey.costWarning || SettingKey.costThreshold => l.set_gnCost,
-    SettingKey.intervalLimit ||
-    SettingKey.intervalSeconds ||
-    SettingKey.intervalJitter => l.set_gnPace,
     SettingKey.wheelWeight ||
     SettingKey.wheelModifier ||
     SettingKey.relatedTags ||
@@ -152,7 +145,6 @@ String settingSection(BuildContext context, SettingKey k) {
     SettingKey.agentEnterToSend ||
     SettingKey.agentMaxRequests ||
     SettingKey.agentNextSuggestion ||
-    SettingKey.agentSkipPaidConfirmation ||
     SettingKey.agentCacheWarming => l.set_agModelSec,
     SettingKey.ragEnabled => l.set_pageRag,
     SettingKey.ragDevice ||
@@ -197,8 +189,6 @@ String settingValue(BuildContext context, SettingKey k, SettingsValues v) {
         SettingKey.uiScale => '${(n * 100).round()}%',
         SettingKey.costThreshold => '${n.round()} Anlas',
         SettingKey.thumbnailCacheLimitGb => '${n.round()} GB',
-        SettingKey.intervalSeconds => '${n.round()} ${l.set_unitSeconds}',
-        SettingKey.intervalJitter => '±${n.round()}%',
         SettingKey.seedInputNoise ||
         SettingKey.seedLatentNoise => n.toStringAsFixed(2),
         _ => '${n.round()}',
@@ -220,9 +210,6 @@ const _synonyms = <SettingKey, String>{
   SettingKey.thumbnailCacheLimitGb: 'thumbnail cache global limit GB GiB',
   SettingKey.costWarning: 'anlas cost',
   SettingKey.costThreshold: 'anlas cost',
-  SettingKey.agentSkipPaidConfirmation:
-      'anlas cost paid confirmation full access bypass 付费 确认 完全权限',
-  SettingKey.intervalSeconds: 'delay rate limit',
   SettingKey.agentExternalGuidance:
       'external agent mcp guidance instructions skills prompt 外部 指引 提示词',
   SettingKey.themeMode: 'dark light theme',
@@ -254,26 +241,19 @@ List<SettingsHit> settingsIndex(BuildContext context) {
     final Widget control = switch (spec.kind) {
       SettingKind.toggle => SetSwitch(k),
       SettingKind.number =>
-        k == SettingKey.uiScale ||
-                k == SettingKey.intervalJitter ||
-                k.name.startsWith('seed')
+        k == SettingKey.uiScale || k.name.startsWith('seed')
             ? SetSlider(
                 k,
                 width: 140,
                 label: (x) => switch (k) {
                   SettingKey.uiScale => '${(x * 100).round()}%',
-                  SettingKey.intervalJitter => '±${x.round()}%',
                   SettingKey.seedCpuOffload => '${x.round()}',
                   _ => x.toStringAsFixed(2),
                 },
               )
             : SetStepper(
                 k,
-                unit: k == SettingKey.costThreshold
-                    ? 'Anlas'
-                    : (k == SettingKey.intervalSeconds
-                          ? l.set_unitSeconds
-                          : null),
+                unit: k == SettingKey.costThreshold ? 'Anlas' : null,
               ),
       SettingKind.choice =>
         spec.choices.isNotEmpty && spec.choices.length <= 4

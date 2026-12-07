@@ -87,9 +87,6 @@ enum SettingKey {
   // 生成与额度
   costWarning,
   costThreshold, // Anlas
-  intervalLimit,
-  intervalSeconds,
-  intervalJitter, // 0–50（%）
   wheelWeight,
   wheelModifier, // alt / ctrl / shift / none
   relatedTags,
@@ -109,7 +106,6 @@ enum SettingKey {
   agentMaxRequests, // 1–200
   agentCacheWarming,
   agentNextSuggestion,
-  agentSkipPaidConfirmation,
   // 语义检索
   ragEnabled,
   ragDevice, // auto / cuda / cpu
@@ -271,21 +267,6 @@ class SettingSpec {
       step: 5,
       defaultValue: 50.0,
     ),
-    SettingKey.intervalLimit: SettingSpec._(_t, _ge, defaultValue: false),
-    SettingKey.intervalSeconds: SettingSpec._(
-      _n,
-      _ge,
-      min: 1,
-      max: 3600,
-      defaultValue: 5.0,
-    ),
-    SettingKey.intervalJitter: SettingSpec._(
-      _n,
-      _ge,
-      max: 50,
-      step: 5,
-      defaultValue: 0.0,
-    ),
     SettingKey.wheelWeight: SettingSpec._(_t, _ge, defaultValue: true),
     SettingKey.wheelModifier: SettingSpec._(
       _c,
@@ -311,11 +292,6 @@ class SettingSpec {
       defaultValue: true,
     ),
     SettingKey.agentNextSuggestion: SettingSpec._(_t, _ag, defaultValue: true),
-    SettingKey.agentSkipPaidConfirmation: SettingSpec._(
-      _t,
-      _ag,
-      defaultValue: false,
-    ),
     SettingKey.agentCacheWarming: SettingSpec._(
       _c,
       _ag,
