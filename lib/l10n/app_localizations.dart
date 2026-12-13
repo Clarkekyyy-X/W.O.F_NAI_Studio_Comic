@@ -30483,7 +30483,7 @@ abstract class AppLocalizations {
   /// No description provided for @set_agSkillDescNaiStudio.
   ///
   /// In en, this message translates to:
-  /// **'Operate NAI Studio drafts, images, generation, semantic search, gallery/history, references, prompt blocks, style exploration, image tools, snapshots and preferences. Read before Studio operations beyond studio_context.'**
+  /// **'Operate NAI Studio drafts, images, generation, semantic search, gallery/history, references, prompt blocks, style exploration, image tools, snapshots, preferences and the Comic Workbench. Read before Studio operations beyond studio_context.'**
   String get set_agSkillDescNaiStudio;
 
   /// No description provided for @set_agSkillView.

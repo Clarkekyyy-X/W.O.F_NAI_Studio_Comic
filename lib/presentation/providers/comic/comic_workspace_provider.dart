@@ -9,11 +9,14 @@ import 'package:uuid/uuid.dart';
 import '../../../core/comic/comic_geometry.dart';
 import '../../../core/comic/comic_overview_layout.dart';
 import '../../../core/comic/comic_templates.dart';
+import '../../../core/constants/storage_keys.dart';
+import '../../../core/storage/local_storage_service.dart';
 import '../../../core/utils/app_logger.dart';
 import '../../../data/models/comic/comic_models.dart';
 import '../../../data/services/comic/comic_export_service.dart';
 import '../../../data/services/comic/comic_project_repository.dart';
 import '../../../data/services/comic/comic_template_repository.dart';
+import '../pill_workspace_provider.dart';
 
 final comicProjectRepositoryProvider = Provider<ComicProjectRepository>(
   (ref) => ComicProjectRepository(),
@@ -358,6 +361,7 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
   DateTime? _lastUndoCoalesceAt;
   Timer? _autoSaveTimer;
   Future<void>? _savingFuture;
+  Future<void>? _initFuture;
 
   /// 当前 Undo 栈深度（供性能与防刷爆单测断言）。
   int get undoHistoryLength => _undoStack.length;
@@ -378,9 +382,48 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     return const ComicWorkspaceState();
   }
 
+  /// 并发安全冷启动初始化：共享在途 `_initFuture`，并在首次初始化后自动恢复最近打开的工程。
+  Future<void> ensureInitialized() async {
+    if (state.isInitialized) return;
+    final inFlight = _initFuture;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+    final future = () async {
+      await initialize();
+      try {
+        final storage = ref.read(localStorageServiceProvider);
+        final lastProjectId = storage.getSetting<String>(
+          StorageKeys.comicWorkspaceLastProjectId,
+        );
+        if (lastProjectId != null &&
+            lastProjectId.isNotEmpty &&
+            state.project?.id != lastProjectId &&
+            state.projects.any((p) => p.id == lastProjectId)) {
+          await openProject(lastProjectId);
+        }
+      } catch (_) {
+        // 离线单测未打开 Hive settingsBox 时静默回退到默认加载工程。
+      }
+    }();
+    _initFuture = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_initFuture, future)) {
+        _initFuture = null;
+      }
+    }
+  }
+
   /// 初始化漫画工作台：读取工程索引、用户自定义模板，并自动打开最近工程或新建默认工程。
   Future<void> initialize() async {
-    if (state.isInitialized || state.isLoading) return;
+    if (state.isInitialized) return;
+    if (state.isLoading) {
+      await _initFuture;
+      return;
+    }
     state = state.copyWith(isLoading: true);
     try {
       final summaries = await _projectRepo.listProjects();
@@ -796,6 +839,87 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
       isDirty: true,
     );
     await saveNow();
+  }
+
+  /// 更新工程级元数据（标题、阅读方向、默认单页宽高）并原子落盘。
+  Future<void> updateProjectSettings({
+    String? title,
+    ComicReadingDirection? readingDirection,
+    int? defaultSinglePageWidth,
+    int? defaultSinglePageHeight,
+  }) async {
+    final project = state.project;
+    if (project == null) return;
+    final trimmedTitle = title?.trim();
+    final nextTitle =
+        (trimmedTitle != null && trimmedTitle.isNotEmpty)
+            ? trimmedTitle
+            : project.title;
+    final nextDir = readingDirection ?? project.readingDirection;
+    final nextW =
+        defaultSinglePageWidth?.clamp(64, 16384) ??
+        project.defaultSinglePageWidth;
+    final nextH =
+        defaultSinglePageHeight?.clamp(64, 16384) ??
+        project.defaultSinglePageHeight;
+    final nextPages = readingDirection != null
+        ? [
+            for (final p in project.pages)
+              p.copyWith(readingDirection: nextDir),
+          ]
+        : project.pages;
+    state = state.copyWith(
+      project: project.copyWith(
+        title: nextTitle,
+        readingDirection: nextDir,
+        defaultSinglePageWidth: nextW,
+        defaultSinglePageHeight: nextH,
+        pages: nextPages,
+        updatedAt: DateTime.now(),
+      ),
+      isDirty: true,
+    );
+    await saveNow();
+  }
+
+  /// 更新指定页面的标题、底色、跨页拆分、阅读方向或总览坐标（纳入撤销栈）。
+  void updatePageProperties(
+    String pageId, {
+    String? title,
+    int? backgroundColorValue,
+    bool? splitSpreadOnExport,
+    ComicReadingDirection? readingDirection,
+    Offset? canvasPosition,
+    bool clearCanvasPosition = false,
+  }) {
+    final project = state.project;
+    if (project == null) return;
+    final idx = project.pages.indexWhere((p) => p.id == pageId);
+    if (idx < 0) return;
+    final current = project.pages[idx];
+    final trimmedTitle = title?.trim();
+    final nextPage = current.copyWith(
+      title: (trimmedTitle != null && trimmedTitle.isNotEmpty)
+          ? trimmedTitle
+          : current.title,
+      backgroundColorValue: backgroundColorValue ?? current.backgroundColorValue,
+      splitSpreadOnExport: splitSpreadOnExport ?? current.splitSpreadOnExport,
+      readingDirection: readingDirection ?? current.readingDirection,
+      canvasPosition: canvasPosition,
+      clearCanvasPosition: clearCanvasPosition,
+      updatedAt: DateTime.now(),
+    );
+    if (nextPage == current) return;
+    final nextPages = [
+      for (var i = 0; i < project.pages.length; i++)
+        i == idx ? nextPage : project.pages[i],
+    ];
+    _commitProjectPages(nextPages, recordUndo: true);
+  }
+
+  /// 递增资源缓存版本号（外部写入贴纸/图片资源后驱动画布解码刷新）。
+  void bumpAssetRevision() {
+    state = state.copyWith(assetRevision: state.assetRevision + 1);
   }
 
   Future<void> deleteProject(String projectId) async {
@@ -1356,13 +1480,14 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     ComicTemplate template, {
     double? gutterOverride,
     bool? mirrorForRtl,
+    int? sectionOverride,
   }) {
     final page = state.activePage;
     if (page == null) return;
     final next = applyTemplateToPage(
       page,
       template,
-      section: state.activeSection,
+      section: sectionOverride ?? state.activeSection,
       gutterOverride: gutterOverride,
       mirrorForRtl: mirrorForRtl ?? state.mirrorTemplateForRtl,
     );
@@ -2125,6 +2250,270 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     return panel;
   }
 
+  /// 添加任意有效多边形分镜格（支持普通/叠加格、自定义图层与边框样式）。
+  ComicPanel? addPolygonPanel(
+    List<Offset> points, {
+    bool isOverlay = false,
+    String? name,
+    String? layerId,
+    double? borderWidth,
+    int? borderColorValue,
+  }) {
+    final page = state.activePage;
+    if (page == null || !isUsablePolygon(points)) return null;
+    final ComicLayer? layer;
+    if (layerId != null && layerId.isNotEmpty) {
+      final explicit = page.layers.where((l) => l.id == layerId).firstOrNull;
+      if (explicit == null || !explicit.visible || explicit.locked) {
+        return null;
+      }
+      layer = explicit;
+    } else {
+      layer = _editableLayerFor(
+        page,
+        isOverlay ? ComicLayerKind.overlay : ComicLayerKind.panel,
+      );
+    }
+    if (layer == null) return null;
+
+    final panel = ComicPanel(
+      id: _uuid.v4(),
+      name: name?.trim() ?? '',
+      type: isOverlay ? ComicPanelType.overlay : ComicPanelType.normal,
+      layerId: layer.id,
+      order: _nextOrderInLayer(page, layer.id),
+      section: isOverlay ? -1 : state.activeSection,
+      points: List<Offset>.from(points),
+      borderWidth:
+          (borderWidth ?? (isOverlay ? 0.0 : comicDefaultFrameWidth)).clamp(
+            0.0,
+            20.0,
+          ),
+      borderColorValue: borderColorValue ?? 0xFF111111,
+    );
+    _commitActivePage(page.copyWith(panels: [...page.panels, panel]));
+    selectPanel(panel.id);
+    return panel;
+  }
+
+  /// 按 ID 原子更新当前页中的分镜格，返回更新后的实例。
+  ComicPanel? updatePanel(
+    String panelId,
+    ComicPanel Function(ComicPanel current) updater, {
+    bool coalesceUndo = false,
+  }) {
+    final page = state.activePage;
+    if (page == null) return null;
+    ComicPanel? result;
+    var changed = false;
+    final nextPanels = [
+      for (final p in page.panels)
+        if (p.id == panelId)
+          () {
+            final updated = updater(p);
+            result = updated;
+            if (!identical(updated, p) && updated != p) {
+              changed = true;
+            }
+            return updated;
+          }()
+        else
+          p,
+    ];
+    if (result == null) return null;
+    if (changed) {
+      _commitActivePage(
+        page.copyWith(panels: nextPanels),
+        coalesceKey: coalesceUndo ? 'panel:${page.id}:$panelId' : null,
+      );
+    }
+    return result;
+  }
+
+  void _forgetPanelPillScopes(
+    String projectId,
+    String pageId,
+    ComicPanel panel,
+  ) {
+    final scopes = <String>[
+      'comic:$projectId:$pageId:${panel.id}:main',
+      'comic:$projectId:$pageId:${panel.id}:neg',
+      for (final c in panel.genConfig.characterConfig.characters) ...[
+        'comic:$projectId:$pageId:${panel.id}:char:${c.id}:pos',
+        'comic:$projectId:$pageId:${panel.id}:char:${c.id}:neg',
+      ],
+    ];
+    for (final scope in scopes) {
+      PillWorkspaceNotifier.forgetScope(scope);
+    }
+    try {
+      if (ref.exists(pillWorkspaceStorageProvider)) {
+        final storage = ref.read(pillWorkspaceStorageProvider);
+        for (final scope in scopes) {
+          unawaited(storage.deleteScope(scope).catchError((_) {}));
+        }
+      }
+    } catch (_) {
+      // 忽略无存储环境下的清理异常
+    }
+  }
+
+  /// 按 ID 删除分镜格，并清理其专属药丸工作区 scope。
+  bool deletePanel(String panelId) {
+    final project = state.project;
+    final page = state.activePage;
+    if (project == null || page == null) return false;
+    final target = page.panels.where((p) => p.id == panelId).firstOrNull;
+    if (target == null) return false;
+    _commitActivePage(
+      page.copyWith(
+        panels: page.panels.where((p) => p.id != panelId).toList(),
+      ),
+    );
+    if (state.selectedPanelId == panelId) {
+      state = state.copyWith(clearSelectedPanel: true);
+    }
+    _forgetPanelPillScopes(project.id, page.id, target);
+    return true;
+  }
+
+  /// 按 ID 复制当前页分镜格。
+  ComicPanel? duplicatePanelById(
+    String panelId, {
+    Offset delta = const Offset(20, 20),
+  }) {
+    final page = state.activePage;
+    if (page == null) return null;
+    final src = page.panels.where((p) => p.id == panelId).firstOrNull;
+    if (src == null) return null;
+    final moved = movePanel(
+      src.copyWith(
+        id: _uuid.v4(),
+        order: _nextOrderInLayer(page, src.layerId),
+      ),
+      delta,
+      sectionBounds(page, src.type == ComicPanelType.overlay ? -1 : src.section),
+    );
+    _commitActivePage(page.copyWith(panels: [...page.panels, moved]));
+    selectPanel(moved.id);
+    return moved;
+  }
+
+  /// 按 ID 删除当前页元素（气泡/文字/贴纸）。
+  bool deleteElement(String elementId) {
+    final page = state.activePage;
+    if (page == null) return false;
+    if (!page.elements.any((e) => e.id == elementId)) return false;
+    _commitActivePage(
+      page.copyWith(
+        elements: page.elements.where((e) => e.id != elementId).toList(),
+      ),
+    );
+    if (state.selectedElementId == elementId) {
+      state = state.copyWith(clearSelectedElement: true);
+    }
+    return true;
+  }
+
+  /// 按 ID 复制当前页元素。
+  ComicElement? duplicateElementById(
+    String elementId, {
+    Offset delta = const Offset(20, 20),
+  }) {
+    final page = state.activePage;
+    if (page == null) return null;
+    final src = page.elements.where((e) => e.id == elementId).firstOrNull;
+    if (src == null) return null;
+    final copy = src.copyWith(
+      id: _uuid.v4(),
+      x: src.x + delta.dx,
+      y: src.y + delta.dy,
+      order: _nextOrderInLayer(page, src.layerId),
+    );
+    _commitActivePage(page.copyWith(elements: [...page.elements, copy]));
+    selectElement(copy.id);
+    return copy;
+  }
+
+  /// 添加自定义手绘/橡皮笔迹，返回新建的 [ComicStroke]。
+  ComicStroke? addCustomStroke({
+    required List<Offset> points,
+    String? layerId,
+    bool isEraser = false,
+    int? colorValue,
+    double? strokeWidth,
+    double opacity = 1.0,
+  }) {
+    final page = state.activePage;
+    if (page == null || points.isEmpty) return null;
+    final layer = (layerId != null && layerId.isNotEmpty)
+        ? page.layers.where((l) => l.id == layerId).firstOrNull
+        : (page.layers.where((l) => l.id == state.activeLayerId).firstOrNull ??
+              page.layers.lastOrNull);
+    if (layer == null || !layer.visible || layer.locked) return null;
+    final stroke = ComicStroke(
+      id: _uuid.v4(),
+      layerId: layer.id,
+      order: _nextOrderInLayer(page, layer.id),
+      points: List<Offset>.from(points),
+      isEraser: isEraser,
+      colorValue:
+          colorValue ??
+          (isEraser ? page.backgroundColorValue : state.brushColorValue),
+      strokeWidth: (strokeWidth ?? state.brushWidth).clamp(1.0, 128.0),
+      opacity: opacity.clamp(0.0, 1.0),
+    );
+    _commitActivePage(page.copyWith(strokes: [...page.strokes, stroke]));
+    selectStroke(stroke.id);
+    return stroke;
+  }
+
+  /// 按 ID 更新手绘笔迹。
+  ComicStroke? updateStroke(
+    String strokeId,
+    ComicStroke Function(ComicStroke current) updater,
+  ) {
+    final page = state.activePage;
+    if (page == null) return null;
+    ComicStroke? result;
+    var changed = false;
+    final nextStrokes = [
+      for (final s in page.strokes)
+        if (s.id == strokeId)
+          () {
+            final updated = updater(s);
+            result = updated;
+            if (!identical(updated, s) && updated != s) {
+              changed = true;
+            }
+            return updated;
+          }()
+        else
+          s,
+    ];
+    if (result == null) return null;
+    if (changed) {
+      _commitActivePage(page.copyWith(strokes: nextStrokes));
+    }
+    return result;
+  }
+
+  /// 按 ID 删除手绘笔迹。
+  bool deleteStroke(String strokeId) {
+    final page = state.activePage;
+    if (page == null) return false;
+    if (!page.strokes.any((s) => s.id == strokeId)) return false;
+    _commitActivePage(
+      page.copyWith(
+        strokes: page.strokes.where((s) => s.id != strokeId).toList(),
+      ),
+    );
+    if (state.selectedStrokeId == strokeId) {
+      state = state.copyWith(clearSelectedStroke: true);
+    }
+    return true;
+  }
+
   bool splitPanel(String panelId, List<Offset> path) {
     final page = state.activePage;
     if (page == null) return false;
@@ -2489,14 +2878,26 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
   // 气泡、文字、贴纸与手绘笔迹
   // ==========================================================================
 
+  ComicLayer? _resolveElementLayer(ComicPage page, String? layerId) {
+    if (layerId != null && layerId.isNotEmpty) {
+      final explicit = page.layers.where((l) => l.id == layerId).firstOrNull;
+      if (explicit == null || !explicit.visible || explicit.locked) {
+        return null;
+      }
+      return explicit;
+    }
+    return _editableLayerFor(page, ComicLayerKind.bubble);
+  }
+
   ComicElement? addSpeechBubble(
     ComicSpeechBubblePreset preset, {
     Offset? center,
     String text = '',
+    String? layerId,
   }) {
     final page = state.activePage;
     if (page == null) return null;
-    final layer = _editableLayerFor(page, ComicLayerKind.bubble);
+    final layer = _resolveElementLayer(page, layerId);
     if (layer == null) return null;
     final ratio = preset.aspectRatio;
     final width = math.min(page.width * 0.38, page.height * 0.38 * ratio);
@@ -2527,10 +2928,11 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     Rect rect, {
     String text = '输入文字',
     ComicWritingMode? writingMode,
+    String? layerId,
   }) {
     final page = state.activePage;
     if (page == null) return null;
-    final layer = _editableLayerFor(page, ComicLayerKind.bubble);
+    final layer = _resolveElementLayer(page, layerId);
     if (layer == null) return null;
     final w = rect.width < 24 ? 220.0 : rect.width;
     final h = rect.height < 24 ? 100.0 : rect.height;
@@ -2567,10 +2969,11 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     BlendMode blendMode = BlendMode.srcOver,
     int? tintColorValue,
     bool tileable = false,
+    String? layerId,
   }) {
     final page = state.activePage;
     if (page == null) return null;
-    final layer = _editableLayerFor(page, ComicLayerKind.bubble);
+    final layer = _resolveElementLayer(page, layerId);
     if (layer == null) return null;
     final nw = naturalSize.width <= 0 ? 256.0 : naturalSize.width;
     final nh = naturalSize.height <= 0 ? 256.0 : naturalSize.height;
@@ -2736,9 +3139,12 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     state = state.copyWith(activeLayerId: layerId);
   }
 
-  void addLayer(String name, {ComicLayerKind kind = ComicLayerKind.drawing}) {
+  ComicLayer? addLayerReturning(
+    String name, {
+    ComicLayerKind kind = ComicLayerKind.drawing,
+  }) {
     final page = state.activePage;
-    if (page == null) return;
+    if (page == null) return null;
     final layer = ComicLayer(
       id: _uuid.v4(),
       name: name.trim().isEmpty ? '新图层 ${page.layers.length + 1}' : name.trim(),
@@ -2747,6 +3153,248 @@ class ComicWorkspaceNotifier extends Notifier<ComicWorkspaceState> {
     );
     _commitActivePage(page.copyWith(layers: [...page.layers, layer]));
     state = state.copyWith(activeLayerId: layer.id);
+    return layer;
+  }
+
+  void addLayer(String name, {ComicLayerKind kind = ComicLayerKind.drawing}) {
+    addLayerReturning(name, kind: kind);
+  }
+
+  void updateLayer(
+    String layerId, {
+    String? name,
+    ComicLayerKind? kind,
+    bool? visible,
+    bool? locked,
+    double? opacity,
+  }) {
+    final page = state.activePage;
+    if (page == null) return;
+    if (!page.layers.any((l) => l.id == layerId)) return;
+    final trimmed = name?.trim();
+    _commitActivePage(
+      page.copyWith(
+        layers: [
+          for (final l in page.layers)
+            if (l.id == layerId)
+              l.copyWith(
+                name: (trimmed != null && trimmed.isNotEmpty) ? trimmed : l.name,
+                kind: kind ?? l.kind,
+                visible: visible ?? l.visible,
+                locked: locked ?? l.locked,
+                opacity: opacity?.clamp(0.0, 1.0) ?? l.opacity,
+              )
+            else
+              l,
+        ],
+      ),
+    );
+  }
+
+  void reorderLayerTo(String layerId, int targetIndex) {
+    final page = state.activePage;
+    if (page == null || page.layers.length < 2) return;
+    final list = [...page.layers];
+    final idx = list.indexWhere((l) => l.id == layerId);
+    if (idx < 0) return;
+    final clamped = targetIndex.clamp(0, list.length - 1);
+    if (idx == clamped) return;
+    final moved = list.removeAt(idx);
+    list.insert(clamped, moved);
+    _commitActivePage(
+      page.copyWith(
+        layers: [
+          for (var i = 0; i < list.length; i++) list[i].copyWith(order: i),
+        ],
+      ),
+    );
+  }
+
+  /// 删除图层；`force == false` 仅允许删除空图层，`force == true` 同时移除该层所有内容并记入单步 Undo。
+  bool deleteLayer(String layerId, {bool force = false}) {
+    final project = state.project;
+    final page = state.activePage;
+    if (project == null || page == null || page.layers.length <= 1) return false;
+    if (!page.layers.any((l) => l.id == layerId)) return false;
+    final removedPanels = page.panels
+        .where((p) => p.layerId == layerId)
+        .toList();
+    final hasContent =
+        removedPanels.isNotEmpty ||
+        page.elements.any((e) => e.layerId == layerId) ||
+        page.strokes.any((s) => s.layerId == layerId);
+    if (hasContent && !force) return false;
+
+    final remaining = page.layers.where((l) => l.id != layerId).toList();
+    final reindexedLayers = [
+      for (var i = 0; i < remaining.length; i++) remaining[i].copyWith(order: i),
+    ];
+    final nextPanels = force
+        ? page.panels.where((p) => p.layerId != layerId).toList()
+        : page.panels;
+    final nextElements = force
+        ? page.elements.where((e) => e.layerId != layerId).toList()
+        : page.elements;
+    final nextStrokes = force
+        ? page.strokes.where((s) => s.layerId != layerId).toList()
+        : page.strokes;
+
+    _commitActivePage(
+      page.copyWith(
+        layers: reindexedLayers,
+        panels: nextPanels,
+        elements: nextElements,
+        strokes: nextStrokes,
+      ),
+    );
+    state = state.copyWith(
+      activeLayerId: state.activeLayerId == layerId
+          ? reindexedLayers.last.id
+          : state.activeLayerId,
+      clearSelectedPanel:
+          state.selectedPanelId != null &&
+          !nextPanels.any((p) => p.id == state.selectedPanelId),
+      clearSelectedElement:
+          state.selectedElementId != null &&
+          !nextElements.any((e) => e.id == state.selectedElementId),
+      clearSelectedStroke:
+          state.selectedStrokeId != null &&
+          !nextStrokes.any((s) => s.id == state.selectedStrokeId),
+    );
+    if (force) {
+      for (final panel in removedPanels) {
+        _forgetPanelPillScopes(project.id, page.id, panel);
+      }
+    }
+    return true;
+  }
+
+  /// 调整指定项在所属图层内的 z-order（支持精确 `order` 或相对步进 `delta`）。
+  void setItemOrderInLayer({
+    required String kind,
+    required String id,
+    double? order,
+    int? delta,
+  }) {
+    final page = state.activePage;
+    if (page == null) return;
+    if (order != null) {
+      _commitActivePage(
+        page.copyWith(
+          panels: kind == 'panel'
+              ? [
+                  for (final p in page.panels)
+                    p.id == id ? p.copyWith(order: order) : p,
+                ]
+              : page.panels,
+          elements: kind == 'element'
+              ? [
+                  for (final e in page.elements)
+                    e.id == id ? e.copyWith(order: order) : e,
+                ]
+              : page.elements,
+          strokes: kind == 'stroke'
+              ? [
+                  for (final s in page.strokes)
+                    s.id == id ? s.copyWith(order: order) : s,
+                ]
+              : page.strokes,
+        ),
+      );
+      return;
+    }
+    if (delta == null || delta == 0) return;
+    String? layerId;
+    if (kind == 'panel') {
+      layerId = page.panels.where((p) => p.id == id).firstOrNull?.layerId;
+    } else if (kind == 'element') {
+      layerId = page.elements.where((e) => e.id == id).firstOrNull?.layerId;
+    } else if (kind == 'stroke') {
+      layerId = page.strokes.where((s) => s.id == id).firstOrNull?.layerId;
+    }
+    if (layerId == null) return;
+
+    final entries = <({String kind, String id, double order})>[
+      for (final p in page.panels)
+        if (p.layerId == layerId) (kind: 'panel', id: p.id, order: p.order),
+      for (final e in page.elements)
+        if (e.layerId == layerId) (kind: 'element', id: e.id, order: e.order),
+      for (final s in page.strokes)
+        if (s.layerId == layerId) (kind: 'stroke', id: s.id, order: s.order),
+    ]..sort((a, b) => a.order.compareTo(b.order));
+
+    final idx = entries.indexWhere((e) => e.kind == kind && e.id == id);
+    if (idx < 0) return;
+    final target = (idx + delta).clamp(0, entries.length - 1);
+    if (idx == target) return;
+    final moved = entries.removeAt(idx);
+    entries.insert(target, moved);
+    final orderMap = <String, double>{
+      for (var i = 0; i < entries.length; i++)
+        '${entries[i].kind}:${entries[i].id}': i.toDouble(),
+    };
+    _commitActivePage(
+      page.copyWith(
+        panels: [
+          for (final p in page.panels)
+            orderMap.containsKey('panel:${p.id}')
+                ? p.copyWith(order: orderMap['panel:${p.id}']!)
+                : p,
+        ],
+        elements: [
+          for (final e in page.elements)
+            orderMap.containsKey('element:${e.id}')
+                ? e.copyWith(order: orderMap['element:${e.id}']!)
+                : e,
+        ],
+        strokes: [
+          for (final s in page.strokes)
+            orderMap.containsKey('stroke:${s.id}')
+                ? s.copyWith(order: orderMap['stroke:${s.id}']!)
+                : s,
+        ],
+      ),
+    );
+  }
+
+  /// 将指定分镜/元素/笔迹移动到目标图层（分配目标图层末尾 z-order）。
+  void moveItemToLayer({
+    required String kind,
+    required String id,
+    required String targetLayerId,
+  }) {
+    final page = state.activePage;
+    if (page == null) return;
+    if (!page.layers.any((l) => l.id == targetLayerId)) return;
+    final nextOrder = _nextOrderInLayer(page, targetLayerId);
+    _commitActivePage(
+      page.copyWith(
+        panels: kind == 'panel'
+            ? [
+                for (final p in page.panels)
+                  p.id == id
+                      ? p.copyWith(layerId: targetLayerId, order: nextOrder)
+                      : p,
+              ]
+            : page.panels,
+        elements: kind == 'element'
+            ? [
+                for (final e in page.elements)
+                  e.id == id
+                      ? e.copyWith(layerId: targetLayerId, order: nextOrder)
+                      : e,
+              ]
+            : page.elements,
+        strokes: kind == 'stroke'
+            ? [
+                for (final s in page.strokes)
+                  s.id == id
+                      ? s.copyWith(layerId: targetLayerId, order: nextOrder)
+                      : s,
+              ]
+            : page.strokes,
+      ),
+    );
   }
 
   void renameLayer(String layerId, String name) {

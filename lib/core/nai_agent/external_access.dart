@@ -36,6 +36,33 @@ ExternalToolAccess externalToolAccess(String name, Map<String, dynamic> args) {
     'image_tool': {'list', 'status', 'cancel', 'prepare'},
     'image_generate': {'prepare', 'status', 'cancel'},
     'explore_manage': {'list', 'read', 'status', 'prepare', 'pause', 'cancel'},
+    'comic_state': {
+      'summary',
+      'read_project',
+      'read_page',
+      'read_panel',
+      'read_element',
+      'read_overview',
+      'list_projects',
+      'generation_status',
+    },
+    'comic_project': {'list', 'read'},
+    'comic_layer': {'list'},
+    'comic_panel': {'list', 'read', 'recommend_resolution'},
+    'comic_element': {'list', 'read'},
+    'comic_color': {'palette', 'sample_pixel'},
+    'comic_assets': {
+      'templates',
+      'template_detail',
+      'template_categories',
+      'fonts',
+      'text_presets',
+      'bubble_presets',
+      'stickers',
+      'sticker_packs',
+      'external_sources',
+    },
+    'comic_export': {'preview_page'},
   };
   final action = args['action'];
   if (reads.contains(name) || (actions[name]?.contains(action) ?? false)) {

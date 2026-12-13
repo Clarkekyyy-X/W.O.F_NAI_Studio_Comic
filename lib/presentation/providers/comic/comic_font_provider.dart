@@ -181,6 +181,18 @@ class ComicFontNotifier extends StateNotifier<ComicFontLibraryState> {
   final ComicFontRepository _repository;
   final Ref _ref;
   ProviderSubscription<AsyncValue<List<FontConfig>>>? _systemFontSub;
+  Future<void>? _loadFuture;
+
+  /// 并发安全确保漫画字库与自定义字体已加载注册完毕。
+  Future<void> ensureLoaded() async {
+    if (state.isLoaded) return;
+    final inFlight = _loadFuture;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+    await load();
+  }
 
   @override
   void dispose() {
@@ -210,9 +222,24 @@ class ComicFontNotifier extends StateNotifier<ComicFontLibraryState> {
 
   /// 初始化加载内置 16 族字体、16 套预设、用户自定义字体（动态注册）与自定义样式预设。
   Future<void> load({bool forceReload = false}) async {
-    if (state.isLoading) return;
+    if (state.isLoading) {
+      await _loadFuture;
+      return;
+    }
     if (state.isLoaded && !forceReload) return;
 
+    final future = _doLoad();
+    _loadFuture = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    }
+  }
+
+  Future<void> _doLoad() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final bundledFuture = _repository.loadBundledComicFonts();

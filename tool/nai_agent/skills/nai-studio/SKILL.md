@@ -1,6 +1,6 @@
 ---
 name: nai-studio
-description: Operate NAI Studio drafts, images, generation, semantic search, gallery/history, references, prompt blocks, style exploration, image tools, snapshots and preferences. Read before Studio operations beyond studio_context.
+description: Operate NAI Studio drafts, images, generation, semantic search, gallery/history, references, prompt blocks, style exploration, image tools, snapshots, preferences and the Comic Workbench. Read before Studio operations beyond studio_context.
 ---
 
 # NAI Studio operations
@@ -37,6 +37,7 @@ Call `await tools.mcp__nai_studio__<name>({...})`. Serialize dependent writes; b
 | Prompt blocks and library | `block_query`, `block_manage` | [blocks.md](references/blocks.md) |
 | Tags, related tags, Wiki text and examples | `tag_query`, `tag_related`, `wiki_query` | [lookup.md](references/lookup.md) |
 | Snapshots and preferences | `snapshot`, `settings_read`, `settings_update` | [settings.md](references/settings.md) |
+| Comic Workbench (projects, pages, layers, panels, bubbles/text/stickers, colors, assets, export, batch) | `comic_state`, `comic_project`, `comic_layer`, `comic_panel`, `comic_element`, `comic_color`, `comic_assets`, `comic_export`, `comic_batch` | [comic.md](references/comic.md) |
 | Configure Pi itself: Skill, packages, extensions, MCP and Agent settings | Native `agent_manage` (deferred) | [self-management.md](references/self-management.md) |
 | Workspace, notes and external MCP servers | - | [workspace.md](references/workspace.md) |
 

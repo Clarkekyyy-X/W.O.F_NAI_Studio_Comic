@@ -232,6 +232,18 @@ class ComicStickerNotifier extends StateNotifier<ComicStickerLibraryState> {
 
   final ComicStickerRepository _repository;
   final LocalStorageService _storage;
+  Future<void>? _loadFuture;
+
+  /// 并发安全确保内置与自定义贴纸库加载完毕。
+  Future<void> ensureLoaded() async {
+    if (state.isLoaded) return;
+    final inFlight = _loadFuture;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+    await load();
+  }
 
   static ComicStickerLibraryState _initialState(LocalStorageService storage) {
     final showMature =
@@ -257,9 +269,24 @@ class ComicStickerNotifier extends StateNotifier<ComicStickerLibraryState> {
 
   /// 加载内置贴纸清单、外部推荐站、用户收藏与自定义目录贴纸。
   Future<void> load({bool forceReload = false}) async {
-    if (state.isLoading) return;
+    if (state.isLoading) {
+      await _loadFuture;
+      return;
+    }
     if (state.isLoaded && !forceReload) return;
 
+    final future = _doLoad();
+    _loadFuture = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    }
+  }
+
+  Future<void> _doLoad() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final builtinFuture = _repository.loadBuiltinStickers();

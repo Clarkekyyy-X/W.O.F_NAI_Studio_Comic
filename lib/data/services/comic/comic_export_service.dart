@@ -176,6 +176,74 @@ class ComicExportService {
     }
   }
 
+  /// 离屏按页面像素坐标采样多个渲染后像素点（与画布 1:1 一致，单次录制 Picture，1x1 切片零整页内存开销）。
+  Future<List<({int x, int y, int argb, int r, int g, int b, int a})>>
+  samplePagePixels(
+    String projectId,
+    ComicPage page,
+    List<ui.Offset> points,
+  ) async {
+    if (points.isEmpty) return const [];
+    final loaded = await _loadPageImages(projectId, page);
+    ui.Picture? fullPicture;
+    try {
+      final fullW = page.width.clamp(1, 16384);
+      final fullH = page.height.clamp(1, 16384);
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(
+        recorder,
+        ui.Rect.fromLTWH(0, 0, fullW.toDouble(), fullH.toDouble()),
+      );
+      ComicPageRenderEngine.paintPage(
+        canvas,
+        page,
+        panelImages: loaded.panels,
+        elementImages: loaded.elements,
+      );
+      fullPicture = recorder.endRecording();
+
+      final results = <({int x, int y, int argb, int r, int g, int b, int a})>[];
+      for (final pt in points) {
+        final px = pt.dx.floor().clamp(0, fullW - 1);
+        final py = pt.dy.floor().clamp(0, fullH - 1);
+        final sliceRecorder = ui.PictureRecorder();
+        final sliceCanvas = ui.Canvas(
+          sliceRecorder,
+          const ui.Rect.fromLTWH(0, 0, 1, 1),
+        );
+        sliceCanvas.translate(-px.toDouble(), -py.toDouble());
+        sliceCanvas.drawPicture(fullPicture);
+        ui.Picture? slicePic;
+        ui.Image? img;
+        try {
+          slicePic = sliceRecorder.endRecording();
+          img = await slicePic.toImage(1, 1);
+          final data = await img.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          if (data == null || data.lengthInBytes < 4) {
+            throw StateError('Failed to sample comic pixel at ($px, $py)');
+          }
+          final r = data.getUint8(0);
+          final g = data.getUint8(1);
+          final b = data.getUint8(2);
+          final a = data.getUint8(3);
+          final argb = (a << 24) | (r << 16) | (g << 8) | b;
+          results.add((x: px, y: py, argb: argb, r: r, g: g, b: b, a: a));
+        } finally {
+          img?.dispose();
+          slicePic?.dispose();
+        }
+      }
+      return results;
+    } finally {
+      fullPicture?.dispose();
+      for (final img in loaded.ownedImages) {
+        img.dispose();
+      }
+    }
+  }
+
   /// 导出单页（若为双页且开启 `splitSpreadOnExport`，自动按 RTL/LTR 拆分为 2 张 PNG）。
   ///
   /// 跨页拆分仅录制 1 次整页 `ui.Picture` 并按左右半区裁剪光栅化，省去 50% 重复绘制。

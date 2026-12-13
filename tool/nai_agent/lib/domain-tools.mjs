@@ -1,4 +1,5 @@
 import { Type } from 'typebox';
+import { comicTools } from './comic-tools.mjs';
 
 // Plain JSON-schema enum: renders as `"a" | "b"` once instead of an anyOf of consts.
 const E = values => Type.Unsafe({type: values.every(Number.isInteger) ? 'integer' : typeof values[0] === 'number' ? 'number' : 'string', enum: values});
@@ -346,4 +347,5 @@ export const domainTools = [
       noise: Type.Optional(Type.Number({minimum: 0, maximum: 1})),
     }),
   },
+  ...comicTools,
 ];

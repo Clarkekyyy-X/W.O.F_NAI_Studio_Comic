@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2.8.0-comic.2] - 2026-12-14
+
+### 漫画工作台外部 Agent 桥接（Comic Edition）
+
+- **全套漫画能力接入外部 Agent（MCP / CLI）**：在原有本机回环桥接之上新增 9 个 `comic_*` 工具（`comic_state`、`comic_project`、`comic_layer`、`comic_panel`、`comic_element`、`comic_color`、`comic_assets`、`comic_export`、`comic_batch`），同时打通 `external-mcp.mjs`（stdio MCP 与命令行调用）和内置 NAI Agent。
+- **全流程实机联动与无界面导出**：支持外部 Agent 读写多页工程、应用分镜模板与多边形切格、管理图层与矢量笔迹、贴图与填写单格生图参数、编辑气泡/排字/贴纸/调色盘与像素吸管、通过 `comic_batch` 批量编排整页，并可直接离屏渲染导出单页 PNG、跨页拆图、整本 ZIP 与 `.wofcomic.zip` 工程包；所有改动实时同步到工作台界面并纳入撤销/重做栈。
+- **权限分层与合规不变**：沿用既有 `read` / `edit` / `danger` 权限分级，批量调用内置危险操作预检；付费生图与云端图像操作仍须由用户在 Studio 内触发。
+- **配套 Skill 与精简文档**：随包提供 `tools/nai-agent/skills/nai-studio/references/comic.md` 外部 Agent 使用指南，并精简 `README.md` 附属版说明。
+
 ## [2.8.0-comic.1] - 2026-12-08
 
 ### 上游同步与漫画工作台 2.0 深度性能优化（Comic Edition）

@@ -32,8 +32,11 @@ test('stdio initialization and listing are offline and reuse exact internal sche
   const native = studioTools(() => {}, [...domainTools.map(t => t.name), 'ask_user']);
   const business = list.result.tools.filter(t => !['studio_session', 'studio_skills'].includes(t.name));
   assert.deepEqual(business, JSON.parse(JSON.stringify(native.map(t => ({ name:t.name,description:t.description,inputSchema:t.parameters })))));
-  assert.equal(business.length, 25);
+  assert.equal(business.length, 34);
   assert.ok(business.some(tool => tool.name === 'online_gallery'));
+  for (const name of ['comic_state', 'comic_project', 'comic_layer', 'comic_panel', 'comic_element', 'comic_color', 'comic_assets', 'comic_export', 'comic_batch']) {
+    assert.ok(business.some(tool => tool.name === name), 'missing ' + name);
+  }
   assert.ok(!business.some(t => ['read','write','edit','bash','agent_manage'].includes(t.name)));
 }));
 test('CLI help, list and schema run offline without entering MCP mode', async () => {
@@ -50,10 +53,13 @@ test('CLI help, list and schema run offline without entering MCP mode', async ()
   const list = await run(['--list']);
   assert.equal(list.code, 0);
   const names = JSON.parse(list.out).map(t => t.name);
-  assert.equal(names.length, 27); assert.ok(names.includes('prompt_set') && names.includes('studio_session'));
+  assert.equal(names.length, 36); assert.ok(names.includes('prompt_set') && names.includes('studio_session') && names.includes('comic_panel'));
   const schema = JSON.parse((await run(['--schema', 'prompt_set'])).out);
   assert.equal(schema.name, 'prompt_set'); assert.equal(schema.inputSchema.type, 'object');
   assert.match(schema.description, /empty fields clear/);
+  const described = JSON.parse((await run(['--describe', 'comic_element'])).out);
+  assert.equal(described.name, 'comic_element'); assert.equal(described.inputSchema.type, 'object');
+  assert.ok(described.inputSchema.properties.bubble_preset.enum.includes('speech'));
   const missing = await run(['--schema', 'nope']);
   assert.equal(missing.code, 1); assert.match(missing.err, /--list/);
   const badTool = await run(['--session-file', 'nonexistent-session.json', '--call', 'nope']);

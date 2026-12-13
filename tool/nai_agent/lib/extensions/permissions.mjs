@@ -15,8 +15,16 @@ const readActions = {
   image_tool: new Set(['list', 'status', 'cancel', 'prepare']),
   image_generate: new Set(['prepare', 'status', 'cancel']),
   explore_manage: new Set(['list', 'read', 'status', 'prepare', 'pause', 'cancel']),
+  comic_state: new Set(['summary', 'list_projects', 'read_project', 'read_page', 'read_panel', 'read_element', 'read_overview', 'generation_status']),
+  comic_project: new Set(['list', 'read']),
+  comic_layer: new Set(['list']),
+  comic_panel: new Set(['list', 'read', 'recommend_resolution']),
+  comic_element: new Set(['list', 'read']),
+  comic_color: new Set(['palette', 'sample_pixel']),
+  comic_assets: new Set(['templates', 'template_detail', 'template_categories', 'fonts', 'text_presets', 'bubble_presets', 'stickers', 'sticker_packs', 'external_sources']),
+  comic_export: new Set(['preview_page']),
 };
-const edits = new Set(['write', 'edit', 'prompt_update', 'prompt_set', 'snapshot', 'block_manage', 'settings_update', 'reference_manage', 'reference_library', 'gallery_manage', 'online_gallery', 'image_tool', 'image_generate', 'explore_manage']);
+const edits = new Set(['write', 'edit', 'prompt_update', 'prompt_set', 'snapshot', 'block_manage', 'settings_update', 'reference_manage', 'reference_library', 'gallery_manage', 'online_gallery', 'image_tool', 'image_generate', 'explore_manage', 'comic_state', 'comic_project', 'comic_layer', 'comic_panel', 'comic_element', 'comic_color', 'comic_assets', 'comic_export', 'comic_batch']);
 const destructive = /(?:^|_)(?:delete|delete_empty|move|move_file|remove)(?:$|_)/;
 
 export async function canonical(path) {

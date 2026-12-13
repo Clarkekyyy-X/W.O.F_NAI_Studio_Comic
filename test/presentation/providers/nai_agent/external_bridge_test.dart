@@ -791,8 +791,9 @@ void main() {
         expect(init['result']['instructions'], contains('builtin/test'));
         final list = await rpc(2, 'tools/list');
         final tools = list['result']['tools'] as List;
-        expect(tools, hasLength(27));
+        expect(tools, hasLength(36));
         expect(tools.map((tool) => tool['name']), contains('online_gallery'));
+        expect(tools.map((tool) => tool['name']), contains('comic_panel'));
         final card = await rpc(3, 'tools/call', {
           'name': 'prompt_set',
           'arguments': promptSetInput(),

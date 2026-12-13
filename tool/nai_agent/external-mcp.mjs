@@ -102,13 +102,13 @@ async function dispatch(message) {
   }
 }
 
-const usage = `W.O.F NAI Studio business tools (prompt cards, blocks, gallery, references, settings, generation)
+const usage = `W.O.F NAI Studio business tools (prompt cards, blocks, gallery, references, settings, generation, comic workbench)
   node external-mcp.mjs --client NAME                start an MCP stdio server (default mode)
   node external-mcp.mjs --list                       list tool names and descriptions (offline)
-  node external-mcp.mjs --schema TOOL                print one tool's input schema (offline)
+  node external-mcp.mjs --schema TOOL                print one tool's input schema (offline; alias: --describe TOOL)
   node external-mcp.mjs --client NAME --session-file FILE [--summary TEXT] --call TOOL [--args FILE|JSON]
 Options: --workspace ID, --discovery FILE. --args takes a JSON file path or inline JSON starting with "{" (on Windows PowerShell, prefer a JSON file).
-Start with --call studio_skills --args '{"key":"builtin/nai-studio"}' and read that skill before business calls.
+Start with --call studio_skills --args '{"key":"builtin/nai-studio"}' (and path="references/comic.md" for Comic Workbench) before business calls.
 CLI output is ASCII-escaped JSON. Paid operations always go through Studio's native confirmation.
 `;
 // ASCII-only JSON survives shells that decode stdout with a legacy code page.
@@ -121,8 +121,8 @@ if (argv.includes('--help') || argv.includes('-h')) {
   process.stdout.write(usage);
 } else if (argv.includes('--list')) {
   writeJson(tools.map(t => ({ name: t.name, description: t.description })));
-} else if (argv.includes('--schema')) {
-  const tool = tools.find(t => t.name === option('--schema'));
+} else if (argv.includes('--schema') || argv.includes('--describe')) {
+  const tool = tools.find(t => t.name === (option('--schema') ?? option('--describe')));
   if (tool) writeJson(tool);
   else { process.stderr.write('Unknown tool; use --list\n'); process.exitCode = 1; }
 } else if (option('--call')) {

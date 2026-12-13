@@ -25,6 +25,8 @@ import 'nai_agent_reference_library_binding.dart';
 import 'nai_agent_settings_binding.dart';
 import 'nai_agent_wiki_images.dart';
 import 'nai_agent_explore_binding.dart';
+import 'nai_agent_comic_binding.dart';
+import '../comic/comic_workspace_provider.dart';
 import '../prompt_block_library_provider.dart';
 import '../rag_provider.dart';
 
@@ -148,6 +150,13 @@ final naiAgentStudioFactoryProvider = Provider<NaiAgentStudioFactory>((ref) {
       () => alive,
       owner: owner,
     );
+    final comic = NaiAgentComicBinding(
+      ref,
+      workspace,
+      (params, token) => studio.loadImage(params, token),
+      () => alive,
+      allowsImages: allowsImages,
+    );
     final sourceGeneration = owner == null
         ? null
         : NaiAgentSourceGenerationBinding(
@@ -171,6 +180,7 @@ final naiAgentStudioFactoryProvider = Provider<NaiAgentStudioFactory>((ref) {
         'image_tool': imageTools.execute,
         if (sourceGeneration != null)
           'image_generate': sourceGeneration.execute,
+        ...comic.tools,
         'gallery_query': gallery.query,
         'online_gallery': online.execute,
         'studio_search': search.search,
@@ -259,6 +269,9 @@ final naiAgentStudioFactoryProvider = Provider<NaiAgentStudioFactory>((ref) {
         final state = ref.read(imageGenerationNotifierProvider);
         final imageParams = ref.read(generationParamsNotifierProvider);
         final selected = image('selected');
+        final comicWs = ref.exists(comicWorkspaceProvider)
+            ? ref.read(comicWorkspaceProvider)
+            : null;
         return {
           'search': searchStatus,
           if (searchIndexErrors.isNotEmpty)
@@ -308,6 +321,15 @@ final naiAgentStudioFactoryProvider = Provider<NaiAgentStudioFactory>((ref) {
             'character_count': (draft.fields['characters'] as List).length,
           },
           'model_constraints': imageParams.modelSpec.requestConstraints,
+          if (comicWs != null)
+            'comic': {
+              'initialized': comicWs.isInitialized,
+              'project_id': comicWs.project?.id,
+              'project_title': comicWs.project?.title,
+              'page_count': comicWs.project?.pages.length ?? 0,
+              'active_page_id': comicWs.project?.activePageId,
+              'view_mode': comicWs.viewMode.name,
+            },
         };
       },
       isGenerating: busy,

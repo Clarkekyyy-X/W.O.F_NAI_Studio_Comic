@@ -17528,7 +17528,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get set_agSkillDescNaiStudio =>
-      'Operate NAI Studio drafts, images, generation, semantic search, gallery/history, references, prompt blocks, style exploration, image tools, snapshots and preferences. Read before Studio operations beyond studio_context.';
+      'Operate NAI Studio drafts, images, generation, semantic search, gallery/history, references, prompt blocks, style exploration, image tools, snapshots, preferences and the Comic Workbench. Read before Studio operations beyond studio_context.';
 
   @override
   String get set_agSkillView => 'View';
